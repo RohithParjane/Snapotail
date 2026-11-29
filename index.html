@@ -36,6 +36,8 @@ header{height:56px;display:flex;align-items:center;gap:10px;padding:0 12px;backg
 .theme i{display:block;height:44px}
 .theme b{display:block;font-weight:500;font-size:12px;padding:6px 8px}
 .ai textarea{min-height:54px;font-size:13px}
+.aistep{display:grid;grid-template-columns:24px minmax(0,1fr);gap:8px;align-items:start}.aistep>b{width:24px;height:24px;border-radius:50%;background:var(--acc);color:#fff;display:grid;place-items:center;font-size:12px}
+#appFb:not(:empty){margin-top:8px;display:grid;gap:6px}
 #aiOut{font-size:12.5px;color:var(--mut)}
 .btn{min-height:36px;padding:0 12px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);cursor:pointer;font-weight:500;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
 .btn:hover{border-color:var(--mut)}.btn:disabled{opacity:.4;cursor:default}
@@ -533,9 +535,9 @@ async function addVideo(file){if(file.size>300e6){toast('That video is too large
 const fmtT=s=>{s=Math.round(s||0);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
 async function importFiles(list){const all=[...list],fs=all.filter(f=>isImg(f)||isVid(f));if(!fs.length){toast('Only photos and videos can be added');return[]}
  const out0=[];for(const x of fs){if(isVid(x)){toast('Loading video…',4000);const id=await addVideo(x);if(id)out0.push(id)}}
- const imgs=fs.filter(f=>!isVid(f));if(!imgs.length){dirty=true;render();if(out0.length)toast(`Added ${out0.length} video${out0.length>1?'s':''}`);return out0}
+ const imgs=fs.filter(f=>!isVid(f));if(!imgs.length){dirty=true;render();saveDraft();if(out0.length)toast(`Added ${out0.length} video${out0.length>1?'s':''}`);return out0}
  list=imgs;
- const out=[...out0];for(const x of imgs){const id=await addBlob(x,x.name);if(id)out.push(id)}dirty=true;render();toast(`Added ${out.length} item${out.length>1?'s':''} to your library`);return out}
+ const out=[...out0];for(const x of imgs){const id=await addBlob(x,x.name);if(id)out.push(id)}dirty=true;render();saveDraft();toast(`Added ${out.length} item${out.length>1?'s':''} to your library`);return out}
 function addPhotoLayer(id,x,y){const I=IMG[id],m=Math.min(D.W,D.H)*.45,s=Math.min(m/I.w,m/I.h);const L=I.cut?ST({x,y,src:id,orig:id,w:I.w*s,h:I.h*s}):P({x,y,src:id,w:I.w*s,h:I.h*s,shadow:16});
  D.layers.push(L);sel=L.id;dirty=true;if(I.cut)bake(L);return L}
 async function fillLayer(L,id){
@@ -548,7 +550,8 @@ let pickTarget=null;
 function pickFor(id){pickTarget=id;$('#file').click()}
 $('#file').onchange=async e=>{const fs=[...e.target.files];e.target.value='';const ids=await importFiles(fs);if(!ids.length)return;
  if(pickTarget&&byId(pickTarget)){await fillLayer(byId(pickTarget),ids[0])}pickTarget=null;render()};
-document.addEventListener('paste',async e=>{const fs=[...(e.clipboardData?.items||[])].filter(i=>i.kind==='file').map(i=>i.getAsFile()).filter(isImg);if(!fs.length)return;e.preventDefault();
+document.addEventListener('paste',async e=>{const tg=e.target&&e.target.tagName;if(tg!=='INPUT'&&tg!=='TEXTAREA'){const tx=e.clipboardData&&e.clipboardData.getData('text');if(tx&&/"elements"\s*:/.test(tx)){e.preventDefault();appBuild(tx);return}}
+ const fs=[...(e.clipboardData?.items||[])].filter(i=>i.kind==='file').map(i=>i.getAsFile()).filter(isImg);if(!fs.length)return;e.preventDefault();
  const ids=await importFiles(fs);const L=byId(sel);if(L&&(L.type==='photo'||L.type==='sticker')&&!L.src&&ids[0]){await fillLayer(L,ids.shift())}ids.forEach((id,n)=>addPhotoLayer(id,D.W/2+n*30,D.H/2+n*30));commit();render()});
 
 /* ================= sticker baking ================= */
@@ -692,13 +695,20 @@ $('#rail').onclick=e=>{const b=e.target.closest('button');if(!b)return;TAB=b.dat
 function panel(){const p=$('#pane');
  if(TAB==='page'){p.innerHTML='';return}
  if(TAB==='templates'&&!READY){p.innerHTML='<h3>Templates</h3><p class="note">Preparing sample photos…</p>';return}
- if(TAB==='templates'){p.innerHTML=`<div class="magic ai"><b>✦ AI layout from your screenshots</b><span class="note" style="margin:0">AI looks at your screenshots or photos and designs a complete, editable layout. Small previews go to the AI you pick, only when you tap Generate.</span>
-  <div class="seg" id="aiProv">${[['claude','Claude'],['gemini','Gemini'],['openai','ChatGPT']].map(([v,n])=>`<button data-v="${v}" class="${AIP===v?'on':''}">${n}</button>`).join('')}</div>
-  ${AIP==='claude'?'':`<input type="password" id="aiKey" autocomplete="off" spellcheck="false" placeholder="Paste your ${AIP==='gemini'?'Gemini':'OpenAI'} API key" value="${esc(AIK[AIP]||'')}">
-  <div class="row" style="gap:6px"><input type="text" id="aiModel" placeholder="Model: auto" value="${esc(AIM[AIP]||'')}" style="flex:1"><a class="note" style="margin:0" href="${AIP==='gemini'?'https://aistudio.google.com/apikey':'https://platform.openai.com/api-keys'}" target="_blank" rel="noopener">${AIP==='gemini'?'Get a free key ↗':'Get a key ↗'}</a></div>
-  <span class="note" style="margin:0">🔑 Your key is saved only in this browser and sent only to ${AIP==='gemini'?'Google':'OpenAI'}.</span>`}
+ if(TAB==='templates'){const APP=AIP==='app-chatgpt'||AIP==='app-gemini',APIM=AIP==='gemini'||AIP==='openai',an=AIP==='app-gemini'?'Gemini':'ChatGPT';
+  if(APP)prepFiles(srcPhotos().slice(0,8)).catch(()=>{});
+  p.innerHTML=`<div class="magic ai"><b>✦ AI layout from your photos</b><span class="note" style="margin:0">Let ChatGPT or Gemini design a complete, editable collage from your photos and screenshots.</span>
+  <div class="seg" id="aiProv">${[['app-chatgpt','ChatGPT'],['app-gemini','Gemini'],['api','API key'],...(IN_CLAUDE?[['claude','Claude']]:[])].map(([v,n])=>`<button data-v="${v}" class="${(AIP===v||v==='api'&&APIM)?'on':''}">${n}</button>`).join('')}</div>
   <textarea id="aiVibe" placeholder="Optional: purpose or vibe, e.g. “Dribbble shot for my fitness app” or “warm Goa trip recap”">${esc(AIV)}</textarea>
-  <div class="grid2"><button class="btn pri" id="aiGo"${aiReady()?'':' disabled'}>Generate with AI</button><button class="btn" id="smartGo" title="Works offline, nothing leaves your device">Smart layout</button></div><div id="aiOut">${AIMSG||aiHint()}</div></div>
+  ${APP?`<div class="aistep"><b>1</b><div><button class="btn pri full" id="appSend">Send photos to ${an} app</button><span class="note" style="margin:4px 0 0;display:block">Uses the ${an} app you're already signed in to. No key, nothing to pay. Instructions are copied for you; paste them in ${an} with your photos.</span><div id="appFb"></div></div></div>
+  <div class="aistep"><b>2</b><div><textarea id="aiReply" placeholder="Copy ${an}'s reply (the code block) and paste it here. The layout builds instantly."></textarea><div class="grid2" style="margin-top:6px"><button class="btn" id="appPaste">Paste from clipboard</button><button class="btn" id="appBuild">Build layout</button></div></div></div>
+  <button class="btn" id="smartGo" title="Works offline, nothing leaves your device">Smart layout (offline)</button>`:
+  APIM||AIP==='claude'?`${APIM?`<div class="seg" id="aiApi"><button data-v="gemini" class="${AIP==='gemini'?'on':''}">Gemini API</button><button data-v="openai" class="${AIP==='openai'?'on':''}">OpenAI API</button></div>
+  <input type="password" id="aiKey" autocomplete="off" spellcheck="false" placeholder="Paste your ${AIP==='gemini'?'Gemini':'OpenAI'} API key" value="${esc(AIK[AIP]||'')}">
+  <div class="row" style="gap:6px"><input type="text" id="aiModel" placeholder="Model: auto" value="${esc(AIM[AIP]||'')}" style="flex:1"><a class="note" style="margin:0" href="${AIP==='gemini'?'https://aistudio.google.com/apikey':'https://platform.openai.com/api-keys'}" target="_blank" rel="noopener">${AIP==='gemini'?'Get a free key ↗':'Get a key ↗'}</a></div>
+  <span class="note" style="margin:0">🔑 For power users: one tap, no copy-paste. Your key stays in this browser.</span>`:''}
+  <div class="grid2"><button class="btn pri" id="aiGo"${aiReady()?'':' disabled'}>Generate with AI</button><button class="btn" id="smartGo" title="Works offline, nothing leaves your device">Smart layout</button></div>`:''}
+  <div id="aiOut">${AIMSG||aiHint()}</div></div>
   <h3>Templates</h3><p class="note" style="margin:-6px 0 12px">Editorial layouts from scrapbook to big-type pop-outs. Drop your photos onto any frame.</p><div class="grid2">${TPLS.map((t,i)=>`<button class="tpl${t.S>1?' wide':''}" data-tp="${i}"><div class="pv">${tplThumb(i)}</div><b>${t.n}</b></button>`).join('')}</div>`}
  else if(TAB==='photos'){const ids=Object.values(IMG).filter(I=>I.lib);p.innerHTML=`<h3>Photos</h3><div class="zone" id="zone" tabindex="0" role="button"><strong>Upload photos & videos</strong>Drop, browse, or paste with Ctrl/⌘ + V · iPhone HEIC supported</div><p class="note">🔒 Photos stay in your browser. Nothing is uploaded.</p><p class="note">Drag a photo onto a frame to fill it, or click to add it as a new layer. Use ✂ to remove the background or make a sticker.</p><div class="grid3" style="margin-top:12px">${ids.map(I=>`<div class="lib${I.cut?' cut':''}" draggable="true" data-img="${I.id}" title="${esc(I.name)}"><img src="${I.url}" alt="${esc(I.name)}">${I.vid&&VID[I.vid]?`<span class="vb">▶ ${fmtT(VID[I.vid].dur)}</span>`:''}<button data-cut="${I.id}" title="Cutout studio">✂</button></div>`).join('')}</div>`;
   $('#zone').onclick=()=>{pickTarget=null;$('#file').click()}}
@@ -711,11 +721,18 @@ function panel(){const p=$('#pane');
  else{p.innerHTML=`<h3>Layers</h3><p class="note" style="margin:-6px 0 10px">Top of the list is in front.</p>${[...D.layers].reverse().map(L=>{const ic=L.type==='photo'&&L.src?`<img src="${IMG[L.src]?.url}" alt="">`:L.type==='sticker'&&L.baked?`<img src="${IMG[L.baked]?.url}" alt="" style="object-fit:contain">`:L.type==='text'?'T':L.type==='shape'?'◆':'＋';
   return`<div class="lay${L.id===sel?' on':''}" data-ly="${L.id}"><span class="ico">${ic}</span><span class="nm">${esc(lname(L))}${L.popOf?' 🔗':''}</span><button data-lv="${L.id}" title="${L.hidden?'Show':'Hide'}">${L.hidden?'◌':'●'}</button><button data-lu="${L.id}" title="Move up">↑</button><button data-ld="${L.id}" title="Move down">↓</button></div>`}).join('')||'<p class="note">No layers yet.</p>'}`}}
 $('#pane').addEventListener('input',e=>{if(e.target.id==='aiVibe')AIV=e.target.value;
+ if(e.target.id==='aiReply'&&/"elements"\s*:/.test(e.target.value)&&/\}\s*(```)?\s*$/.test(e.target.value.trim()))appBuild(e.target.value);
  if(e.target.id==='aiKey'){AIK[AIP]=e.target.value.trim();saveAI();const b=$('#aiGo');if(b)b.disabled=!aiReady();const o=$('#aiOut');if(o&&!AIMSG)o.textContent=aiHint()}
  if(e.target.id==='aiModel'){AIM[AIP]=e.target.value.trim();saveAI()}});
 $('#pane').addEventListener('click',async e=>{const t=e.target;
  if(t.closest('[data-el],[data-tx],[data-img]:not([data-cut])'))setTimeout(()=>document.body.classList.remove('paneOn'),0);
- const pv=t.closest('#aiProv button');if(pv){AIP=pv.dataset.v;AIMSG='';saveAI();panel();return}
+ const pv=t.closest('#aiProv button');if(pv){AIP=pv.dataset.v==='api'?(AIK.openai&&!AIK.gemini?'openai':'gemini'):pv.dataset.v;AIMSG='';saveAI();panel();return}
+ const pa=t.closest('#aiApi button');if(pa){AIP=pa.dataset.v;AIMSG='';saveAI();panel();return}
+ if(t.closest('#appSend')){appSend();return}
+ if(t.closest('#appBuild')){appBuild($('#aiReply').value);return}
+ if(t.closest('#appPaste')){try{const tx=await navigator.clipboard.readText();$('#aiReply').value=tx;appBuild(tx)}catch(e){toast('Long-press the box and choose Paste');$('#aiReply').focus()}return}
+ if(t.closest('#appCopy')){try{await navigator.clipboard.writeText(AIPROMPT);toast('Instructions copied')}catch(e){const ta=$('#appPrompt');if(ta){ta.hidden=false;ta.select()}}return}
+ if(t.closest('#appSave')){for(const f of (PREP.files||[]))await saveFile(f.name,f);return}
  if(t.closest('#aiGo')){aiLayout();return}if(t.closest('#smartGo')){smartLayout();return}
  const tp=t.closest('[data-tp]');if(tp){applyTpl(+tp.dataset.tp);return}
  const cut=t.closest('[data-cut]');if(cut){e.stopPropagation();openStudio(cut.dataset.cut,{kind:'lib',auto:true});return}
@@ -1120,13 +1137,13 @@ function tplThumb(i){if(thumbCache[i])return thumbCache[i];const keep=D;D=tplDoc
 function applyTpl(i){D=tplDoc(i);sel=null;crop=false;commit();dirty=true;render();toast(`“${TPLS[i].n}” applied. Drop your photos onto the frames.`)}
 
 /* ================= AI + smart layout ================= */
-let SAMPLE=null,AIIMG=0,AIV='',AIMSG='',AIP='gemini',AIK={gemini:'',openai:''},AIM={gemini:'',openai:''};
+let SAMPLE=null,AIIMG=0,AIV='',AIMSG='',AIP='app-chatgpt',AIK={gemini:'',openai:''},AIM={gemini:'',openai:''};
 const IN_CLAUDE=!!(window.claude&&typeof window.claude.use==='function');
 try{const a=JSON.parse(localStorage.getItem('snapotail-ai')||'{}');if(a.p)AIP=a.p;if(a.k)AIK=Object.assign(AIK,a.k);if(a.m)AIM=Object.assign(AIM,a.m)}catch(e){}
-try{if(IN_CLAUDE&&!localStorage.getItem('snapotail-ai'))AIP='claude'}catch(e){if(IN_CLAUDE)AIP='claude'}
+if(AIP==='claude'&&!IN_CLAUDE)AIP='app-chatgpt';
 const saveAI=()=>{try{localStorage.setItem('snapotail-ai',JSON.stringify({p:AIP,k:AIK,m:AIM}))}catch(e){}};
-const aiReady=()=>AIP==='claude'?!!(SAMPLE&&AIIMG):!!AIK[AIP];
-const aiHint=()=>AIP==='claude'?(SAMPLE&&AIIMG?'Uses your Photos library (up to '+Math.min(AIIMG,8)+' images).':'Claude works when Snapotail is open inside the Claude app or claude.ai. Pick Gemini or ChatGPT here.'):
+const aiReady=()=>AIP==='claude'?!!(SAMPLE&&AIIMG):AIP.startsWith('app-')?true:!!AIK[AIP];
+const aiHint=()=>AIP.startsWith('app-')?'':AIP==='claude'?(SAMPLE&&AIIMG?'Uses your Photos library (up to '+Math.min(AIIMG,8)+' images).':'Claude works when Snapotail is open inside the Claude app or claude.ai. Pick Gemini or ChatGPT here.'):
  (IN_CLAUDE?'Gemini and ChatGPT can’t be reached from inside Claude. Use them on rohithparjane.github.io/Snapotail, or pick Claude.':AIK[AIP]?'Ready. Uses your Photos library (up to 8 images).':(AIP==='gemini'?'Paste a free Gemini API key from Google AI Studio to start.':'Paste an OpenAI API key (paid usage) to start.'));
 (async()=>{try{if(IN_CLAUDE){SAMPLE=await claude.use('sample');if(SAMPLE){const l=await SAMPLE.limits().catch(()=>null);AIIMG=l&&l.images?l.images.maxCount:0}}}catch(e){SAMPLE=null}dirty=true;render()})();
 const b64=b=>new Promise(ok=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.readAsDataURL(b)});
@@ -1215,6 +1232,31 @@ async function smartLayout(){const ids=srcPhotos().slice(0,9);if(!ids.length){to
   arrange(ids.length<=4?'Justified rows':'Grid',true);D.H=1350;
   D.layers.push(T({text:'Moments',font:'Mrs Saint Delafield',weight:400,size:150,color:lum(ink)<140?ink:'#2b2b2b',x:540,y:1240}))}
  sel=null;crop=false;commit();dirty=true;render();toast('Smart layout ready. Try Shuffle for more arrangements')}
+
+/* ---------- AI via the user's own ChatGPT / Gemini app (share + paste) ---------- */
+let PREP={key:'',files:[]},AIUSE=null,AIPROMPT='';
+try{AIUSE=JSON.parse(localStorage.getItem('snapotail-aiuse')||'null')}catch(e){}
+async function prepFiles(ids){const key=ids.join(',');if(PREP.key===key&&PREP.files.length)return PREP.files;
+ const files=[];for(let i=0;i<ids.length;i++){const c=await imgCanvas(ids[i],1280);files.push(new File([await cBlob(c,'image/jpeg',.86)],`snapotail-${i+1}.jpg`,{type:'image/jpeg'}))}PREP={key,files};return files}
+const APPX=`
+
+IMPORTANT: reply with ONLY the JSON, inside one \`\`\`json code block, and nothing else, so it can be copied in one tap. Images are numbered in the order they are attached (first attached = 1).`;
+async function appSend(){const ids=srcPhotos();if(!ids.length){toast('Upload your photos first');goTab('photos');return}
+ const use=ids.slice(0,8),an=AIP==='app-gemini'?'Gemini':'ChatGPT',info=use.map((id,i)=>`${i+1}: ${IMG[id].w}x${IMG[id].h}`).join('\n');
+ AIPROMPT=aiPrompt(info,AIV.slice(0,400),use.length)+APPX;AIUSE=use;try{localStorage.setItem('snapotail-aiuse',JSON.stringify(use))}catch(e){}saveDraft();
+ let copied=false;try{await navigator.clipboard.writeText(AIPROMPT);copied=true}catch(e){}
+ const files=await prepFiles(use);let shared=false;
+ try{if(navigator.share&&navigator.canShare&&navigator.canShare({files})){await navigator.share({files,text:AIPROMPT});shared=true}}catch(e){if(e&&e.name==='AbortError'){toast('Sharing cancelled');return}}
+ const fb=$('#appFb'),url=AIP==='app-gemini'?'https://gemini.google.com/app':'https://chatgpt.com/';
+ if(shared){AIMSG=`In ${an}: ${copied?'long-press the message box → Paste':'paste the instructions'} (your ${use.length} photo${use.length>1?'s are':' is'} attached), send, then copy the reply's code block and paste it in step 2.`;if($('#aiOut'))$('#aiOut').textContent=AIMSG;if(fb)fb.innerHTML='';return}
+ AIMSG='';if($('#aiOut'))$('#aiOut').textContent='';
+ if(fb)fb.innerHTML=`<span class="note" style="margin:0">${copied?'✓ Instructions copied.':'Copy the instructions below.'} Open ${an}, attach the ${use.length} photo${use.length>1?'s':''}, paste, send. Then paste the reply in step 2.</span>
+  <a class="btn full" href="${url}" target="_blank" rel="noopener">Open ${an} ↗</a><div class="grid2"><button class="btn" id="appCopy">Copy instructions</button><button class="btn" id="appSave">Save ${use.length} photo${use.length>1?'s':''}</button></div><textarea id="appPrompt" readonly hidden>${esc(AIPROMPT)}</textarea>`}
+function appBuild(text){if(!text||!text.trim()){toast('Paste the AI reply first');return}
+ let use=AIUSE;if(!use||!use.every(id=>IMG[id]))use=srcPhotos().slice(0,8);
+ let j;try{j=parseJ(text)}catch(e){AIMSG='That doesn’t look like the full reply. Copy the whole code block and paste again.';if($('#aiOut'))$('#aiOut').textContent=AIMSG;return}
+ const doc=fromAI(j,use);if(!doc){AIMSG='The reply had no layout in it. Ask the AI to “reply with the JSON only” and paste again.';if($('#aiOut'))$('#aiOut').textContent=AIMSG;return}
+ D=doc;sel=null;crop=false;commit();dirty=true;AIMSG='Layout built ✦ Everything is editable. Send again for another take.';render();toast('AI layout ready ✦');const r=$('#aiReply');if(r)r.value=''}
 
 /* ================= drafts (IndexedDB, on-device) ================= */
 const IDB={db:null,async open(){if(this.db)return this.db;this.db=await new Promise((ok,no)=>{try{const r=indexedDB.open('snapotail',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)}catch(e){no(e)}});return this.db},

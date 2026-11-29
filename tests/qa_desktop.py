@@ -158,7 +158,7 @@ async def main():
     St=await ev('__snap.D.layers.find(l=>l.id===__snap.sel)')
     ok('Studio → Add as sticker creates baked sticker',St and St['type']=='sticker' and bool(St['baked']))
     # AI disabled outside Claude
-    await pg.click('[data-t="templates"]');ok('AI button disabled outside Claude (expected)',await pg.locator('#aiGo').is_disabled())
+    await pg.click('[data-t="templates"]');ok('AI defaults to the ChatGPT app flow (no key needed)',await pg.locator('#appSend').is_visible())
     await pg.click('#smartGo');await pg.wait_for_timeout(1500);ok('Smart layout builds from uploads',(await ev('__snap.D.layers.length'))>=2)
     # draft restore
     cnt=await ev('__snap.D.layers.length');await pg.wait_for_timeout(1200);await pg.reload();await pg.wait_for_function('window.__snap&&__snap.D.layers.length>0',timeout=20000);await pg.wait_for_timeout(800)

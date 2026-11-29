@@ -14,11 +14,12 @@ Designed by [Rohit Parjane](https://www.linkedin.com/in/rohit-parjane/).
 - **Collage tools:** Shuffle layout, outer margin, inner spacing, corner radius, six one-tap themes, and a background palette taken from your photos.
 - **Sizes:** one-tap 4:5, 9:16, 1:1, 2:3 and 16:9, plus Instagram carousels of up to 10 slides that export as separate images.
 - **Text and stickers:** 9 fonts, curved text, label pills and 18 vector decorations.
-- **AI layout:** pick **Gemini**, **ChatGPT** or **Claude**. The AI looks at your screenshots or photos and designs a complete, editable layout. Small previews are sent only when you tap Generate. Smart layout is the offline alternative.
-  - **Gemini:** paste a free API key from [Google AI Studio](https://aistudio.google.com/apikey). The newest Gemini Flash model is picked automatically.
-  - **ChatGPT:** paste an OpenAI API key from [platform.openai.com](https://platform.openai.com/api-keys) (paid usage). The default model is `gpt-5.5`, and you can change it in the Model field.
-  - Your key is stored only in your browser (localStorage) and sent only to that provider. It never touches this repo or any server.
-  - **Claude:** works when Snapotail is opened inside the Claude app or claude.ai.
+- **AI layout with the ChatGPT or Gemini app you already use:** no key and nothing to pay.
+  1. Tap **Send photos to ChatGPT app** (or Gemini). Your photos go out through the phone's share sheet, and the design instructions are copied for you.
+  2. In ChatGPT or Gemini, paste and send. Copy the reply's code block, come back, and paste it into Snapotail. The layout builds instantly and everything is editable.
+  - **On desktop:** it opens chatgpt.com or gemini.google.com, with buttons to copy the instructions and save the photos to attach.
+  - **API key (optional, one tap):** a Gemini key (free from [Google AI Studio](https://aistudio.google.com/apikey)) or an OpenAI key generates without the copy-paste. Keys stay in your browser only.
+  - **Claude:** appears only when Snapotail is open inside the Claude app.
 - **Video clips:** drop MP4/WebM/MOV clips into any frame. They show a ▶ badge in the editor, play inside their frame in video exports, and a carousel slide holding a clip exports as its own MP4. Clips are silent for now.
 - **Video export:** animated MP4 (WebM where MP4 isn't supported) with Pop in, Fade or Ken Burns motion. Carousels pan across their slides like a Reel.
 - **iPhone photos:** HEIC/HEIF files open in every browser, with in-browser conversion via `heic2any` where needed.
@@ -49,7 +50,8 @@ Playwright end-to-end tests cover desktop (49 checks) and an Android phone viewp
 pip install playwright && playwright install chrome
 python3 tests/qa_desktop.py
 python3 tests/qa_mobile.py
-python3 tests/qa_ai.py      # Gemini / ChatGPT flow with mocked APIs
+python3 tests/qa_ai.py      # Gemini / OpenAI API-key flow with mocked APIs
+python3 tests/qa_app.py     # ChatGPT / Gemini app hand-off (share sheet + paste)
 python3 tests/qa_video.py   # MP4 export (needs ffprobe)
 python3 tests/qa_vclip.py   # video clips in frames and carousels (needs /tmp/clip_*.mp4 test clips)
 ```
