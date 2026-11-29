@@ -1063,28 +1063,49 @@ async function exportVideo(opt={}){
 const RS={reel:null,fill:[],trim:[],sel:0,media:[],musicUrl:null,musicName:'',aud:null,playing:false,t:0,raf:0,link:''};
 try{const r=JSON.parse(localStorage.getItem('snapotail-reel')||'null');if(r&&r.reel){RS.reel=r.reel;RS.fill=r.fill||[];RS.trim=r.trim||[];RS.link=r.link||''}}catch(e){}
 const saveReel=()=>{try{localStorage.setItem('snapotail-reel',JSON.stringify({reel:RS.reel,fill:RS.fill,trim:RS.trim,link:RS.link}))}catch(e){}};
-const R_TRANS=[['cut','Cut'],['fade','Fade'],['flash','Flash'],['zoom','Zoom'],['slide','Slide']],R_MOT=[['zin','In'],['zout','Out'],['pl','Pan ←'],['pr','Pan →'],['none','Still']];
+const R_TRANS=[['cut','Cut'],['whip','Whip'],['fade','Fade'],['flash','Flash'],['zoom','Zoom'],['slide','Slide']],R_MOT=[['zin','In'],['zout','Out'],['pl','Pan ←'],['pr','Pan →'],['none','Still']];
 const rBusy=(on,t,p)=>{$('#rBusy').classList.toggle('on',on);if(t)$('#rBusyT').textContent=t;if(p!=null)$('#rBar i').style.width=Math.round(p*100)+'%'};
 const seekTo=(v,t)=>new Promise(ok=>{let d=false;const f=()=>{if(d)return;d=true;v.removeEventListener('seeked',f);ok()};v.addEventListener('seeked',f);v.currentTime=t;setTimeout(f,2500)});
 async function analyzeVideo(file,prog){
  const url=vidURL(file);let v;
  try{v=await openVid(url)}catch(e){URL.revokeObjectURL(url);throw e}
- const dur=v.duration;if(!isFinite(dur)||dur<1.5){URL.revokeObjectURL(url);throw new Error('short')}
- const fps=dur>45?6:dur>25?8:10,n=Math.max(3,Math.floor(dur*fps)),W=36,H=64,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d',{willReadFrequently:true});
- const fr=[],lum=[];
- for(let i=0;i<n;i++){await seekTo(v,Math.min(dur-.03,i/fps));x.drawImage(v,0,0,W,H);const d=x.getImageData(0,0,W,H).data,a=new Uint8Array(W*H*3);let L=0;
-  for(let p=0,q=0;p<d.length;p+=4,q+=3){a[q]=d[p];a[q+1]=d[p+1];a[q+2]=d[p+2];L+=.3*d[p]+.59*d[p+1]+.11*d[p+2]}fr.push(a);lum.push(L/(W*H)/255);prog&&prog(i/n)}
- const dif=(A,B)=>{let s=0;for(let k=0;k<A.length;k++)s+=Math.abs(A[k]-B[k]);return s/A.length/255};
- const df=[0];for(let i=1;i<n;i++)df.push(dif(fr[i],fr[i-1]));
- const med=i=>{const w=df.slice(Math.max(1,i-8),i+9).sort((a,b)=>a-b);return w[w.length>>1]||0};
- const cuts=[];let last=-9;
- for(let i=1;i<n;i++){const t=i/fps,m=med(i);
-  if(df[i]>Math.max(.09,m*3)&&df[i]>=df[i-1]&&df[i]>=(df[i+1]||0)&&t-last>=.28){const fl=(lum[i]>.82&&lum[i]-lum[i-1]>.18)||(lum[i-1]>.85&&lum[i-1]-(lum[i-2]||0)>.18),iso=df[i-1]<df[i]*.4&&(df[i+1]||0)<df[i]*.4;
-   const type=fl?'flash':iso?'cut':'fade';cuts.push({t,type});last=t}}
- for(let i=2;i<n-2;i++){const t=i/fps;if(cuts.some(c=>Math.abs(c.t-t)<.45))continue;const A=fr[i-2],B=fr[i+2],C=fr[i];let ab=0,e=0;
-  for(let k=0;k<C.length;k++){ab+=Math.abs(A[k]-B[k]);e+=Math.abs(C[k]-(A[k]+B[k])/2)}ab/=C.length*255;e/=C.length*255;
-  if(ab>.14&&e<ab*.33&&df[i]<Math.max(.09,med(i)*3)){cuts.push({t,type:'fade'});i+=4}}
- cuts.sort((a,b)=>a.t-b.t);return{v,url,dur,fps,cuts}}
+ const dur0=v.duration;if(!isFinite(dur0)||dur0<1.5){dropVid(v);URL.revokeObjectURL(url);throw new Error('short')}
+ const fps=dur0>45?6:dur0>25?8:10,n=Math.max(3,Math.floor(dur0*fps)),W=36,H=64,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d',{willReadFrequently:true});
+ // one sample: colours, colour histogram, brightness, sharpness
+ const grab=async t=>{await seekTo(v,clamp(t+.004,0,dur0-.03));x.drawImage(v,0,0,W,H);const d=x.getImageData(0,0,W,H).data,a=new Uint8Array(W*H*3),h=new Float32Array(512),g=new Float32Array(W*H);let L=0;
+  for(let p=0,q=0,k=0;p<d.length;p+=4,q+=3,k++){const r=d[p],G=d[p+1],b=d[p+2];a[q]=r;a[q+1]=G;a[q+2]=b;const y=.3*r+.59*G+.11*b;g[k]=y;L+=y;h[(r>>5)*64+(G>>5)*8+(b>>5)]++}
+  let sh=0;for(let yy=0;yy<H;yy++)for(let xx=0;xx<W;xx++){const k=yy*W+xx;if(xx<W-1)sh+=Math.abs(g[k+1]-g[k]);if(yy<H-1)sh+=Math.abs(g[k+W]-g[k])}
+  for(let k=0;k<512;k++)h[k]/=W*H;return{a,h,lum:L/(W*H)/255,sh:sh/(W*H)}};
+ const pd=(A,B)=>{let s=0;for(let k=0;k<A.a.length;k++)s+=Math.abs(A.a[k]-B.a[k]);return s/A.a.length/255};
+ const hd=(A,B)=>{let s=0;for(let k=0;k<512;k++)s+=Math.abs(A.h[k]-B.h[k]);return s/2};
+ const F=[];for(let i=0;i<n;i++){F.push(await grab(i/fps));prog&&prog(i/n*.85)}
+ const df=[0],hs=[0];for(let i=1;i<n;i++){df.push(pd(F[i],F[i-1]));hs.push(hd(F[i],F[i-1]))}
+ const medOf=a=>{const b=a.filter(z=>z!=null).sort((p,q)=>p-q);return b.length?b[b.length>>1]:0};
+ const base=i=>{const w=[];for(let j=Math.max(1,i-10);j<=Math.min(n-1,i+10);j++)if(Math.abs(j-i)>1)w.push(hs[j]);return medOf(w)};
+ const R=Math.max(1,Math.ceil(.3*fps)),cuts=[];
+ // a cut: the colour mix jumps well above the local level and is the biggest jump nearby
+ for(let i=1;i<n;i++){const h=hs[i];if(h<Math.max(.12,base(i)*3))continue;let top=true;for(let j=Math.max(1,i-R);j<=Math.min(n-1,i+R);j++)if(j!==i&&(hs[j]>h||(hs[j]===h&&j<i))){top=false;break}if(!top)continue;
+  const fl=(F[i].lum>.82&&F[i].lum-F[i-1].lum>.18)||(i>1&&F[i-1].lum>.85&&F[i-1].lum-F[i-2].lum>.18);
+  const post=((df[i+1]||0)+(df[i+2]||0)+(df[i+3]||0))/3,later=Math.min(df[i+4]??1,df[i+5]??1,df[i+6]??1),settle=post>=.07&&post>=2.5*Math.max(later,.012);
+  let ra=i,rb=i;while(ra>1&&hs[ra-1]>h*.4)ra--;while(rb<n-1&&hs[rb+1]>h*.4)rb++;const soft=!settle&&!fl&&rb-ra>=2;
+  const fi=fl&&!(F[i].lum>.82)?i-1:i;cuts.push({i:fi,t:soft?(ra-1+rb)/2/fps:fi/fps,fl,settle,soft})}
+ // refine each cut to the exact frame and look for a motion-blurred frame (whip)
+ for(let ci=0;ci<cuts.length;ci++){const C=cuts[ci];if(C.soft)continue;const t1=C.t,t0=t1-1/fps,ts=[];for(let t=t0;t<=t1+1e-6;t+=1/30)ts.push(t);
+  const G=[];for(const t of ts)G.push(await grab(t));let best=1,bv=-1;for(let k=1;k<G.length;k++){const z=hd(G[k],G[k-1]);if(z>bv){bv=z;best=k}}
+  C.t=ts[best];const nx=await grab(C.t+1/30),minSh=Math.min(G[best].sh,nx.sh);
+  const shOf=(a,b)=>medOf(F.slice(Math.max(0,a),Math.max(0,b)).map(f=>f.sh)),ref=Math.min(shOf(C.i-4,C.i-1)||1e9,shOf(C.i+2,C.i+5)||1e9);
+  C.blur=ref<1e9&&minSh<ref*.75;prog&&prog(.85+.15*(ci+1)/cuts.length)}
+ const out=cuts.map(C=>({t:+C.t.toFixed(3),type:C.fl?'flash':(C.blur||C.settle)?'whip':C.soft?'fade':'cut'}));
+ // slow cross-fades never jump in one step: compare frames two samples apart
+ for(let i=2;i<n-2;i++){const t=i/fps;if(out.some(c=>Math.abs(c.t-t)<.45))continue;const A=F[i-2].a,B=F[i+2].a,M=F[i].a;let ab=0,e=0;
+  for(let k=0;k<M.length;k++){ab+=Math.abs(A[k]-B[k]);e+=Math.abs(M[k]-(A[k]+B[k])/2)}ab/=M.length*255;e/=M.length*255;
+  if(ab>.14&&e<ab*.33&&hd(F[i-2],F[i+2])>.3){out.push({t,type:'fade'});i+=4}}
+ out.sort((a,b)=>a.t-b.t);
+ // Instagram adds a dark, still logo card at the end of downloaded reels: drop it
+ let dur=dur0,outro=false;const last=out[out.length-1];
+ if(last&&dur0-last.t>=1.5){const tail=F.filter((f,i)=>i/fps>last.t+.2);const mL=tail.reduce((s,f)=>s+f.lum,0)/Math.max(1,tail.length);
+  let mD=0,k=0;for(let i=1;i<n;i++)if(i/fps>last.t+.3){mD+=df[i];k++}mD/=Math.max(1,k);if(tail.length&&mL<.15&&mD<.015){dur=last.t;out.pop();outro=true}}
+ return{v,url,dur,fps,cuts:out,outro}}
 async function analyzeBeats(file){
  let audio;try{const buf=await file.arrayBuffer(),tmp=new OfflineAudioContext(1,2,44100);audio=await tmp.decodeAudioData(buf)}catch(e){return null}
  if(!audio||audio.duration<1.5)return null;const sr=audio.sampleRate,len=audio.length;
@@ -1097,7 +1118,7 @@ async function analyzeBeats(file){
  const beats=[];for(let t=bp;t<N;t+=bestL)beats.push(+(t*.01).toFixed(3));return{bpm:Math.round(6000/bestL),beats}}
 function buildReel(a,b,name){
  let cuts=a.cuts.map(c=>({...c}));const beats=b?b.beats:[],spb=b?60/b.bpm:0;
- if(beats.length)cuts.forEach(c=>{const nb=beats.reduce((p,q)=>Math.abs(q-c.t)<Math.abs(p-c.t)?q:p,beats[0]);if(Math.abs(nb-c.t)<=Math.min(.15,spb*.35)){c.t=nb;c.beat=true}});
+ if(beats.length)cuts.forEach(c=>{const nb=beats.reduce((p,q)=>Math.abs(q-c.t)<Math.abs(p-c.t)?q:p,beats[0]);if(Math.abs(nb-c.t)<=Math.min(.07,spb*.2))c.beat=true});
  if(!cuts.length){if(beats.length){const ev=b.bpm>140?4:2;cuts=beats.filter((_,i)=>i>0&&i%ev===0).map(t=>({t,type:'cut',beat:true}))}else for(let t=2;t<a.dur-1;t+=2)cuts.push({t,type:'cut'})}
  cuts=cuts.filter(c=>c.t>.25&&c.t<a.dur-.25).sort((p,q)=>p.t-q.t);const keep=[];cuts.forEach(c=>{if(!keep.length||c.t-keep[keep.length-1].t>=.25)keep.push(c)});
  const B=[0,...keep.map(c=>c.t),a.dur],mot=['zin','pr','zout','pl'],slots=[];
@@ -1110,7 +1131,7 @@ async function reelFromFile(file){
   const c=document.createElement('canvas');c.width=72;c.height=128;const x=c.getContext('2d');
   for(const s of R.slots){await seekTo(a.v,Math.min(a.dur-.05,(s.t0+s.t1)/2));const k=Math.max(72/a.v.videoWidth,128/a.v.videoHeight),w=a.v.videoWidth*k,h=a.v.videoHeight*k;x.fillStyle='#000';x.fillRect(0,0,72,128);x.drawImage(a.v,(72-w)/2,(128-h)/2,w,h);R.thumbs.push(c.toDataURL('image/jpeg',.6))}
   dropVid(a.v);URL.revokeObjectURL(a.url);RS.reel=R;RS.fill=new Array(R.slots.length).fill(null);RS.trim=[];RS.sel=0;RS.t=0;saveReel();rBusy(false);rRender();rAutoFill(true);
-  toast(`Template ready: ${R.slots.length} clips · ${R.dur.toFixed(1)}s${R.bpm?` · ${R.bpm} BPM`:''}`,4000)}
+  toast(`Template ready: ${R.slots.length} clips · ${R.dur.toFixed(1)}s${R.bpm?` · ${R.bpm} BPM`:''}${a.outro?' · Instagram ending removed':''}`,4500)}
  catch(e){rBusy(false);console.warn('reel scan failed',e&&e.message,file.type,file.name);toast(e&&e.message==='short'?'That video is too short. Use a reel of at least 2 seconds.':e&&e.message==='timeout'?'That reel took too long to open. Try again, or use a screen recording.':'Couldn’t read that reel. Try saving it again from Instagram, or use a screen recording.',5000)}}
 const rUserMedia=()=>Object.values(IMG).filter(I=>I.lib&&!I.cut&&I.user);
 const rLibMedia=()=>{const u=rUserMedia();return u.length?u:Object.values(IMG).filter(I=>I.lib&&!I.cut)};
@@ -1134,6 +1155,9 @@ function rFrame(x,W,H,t){const S=RS.reel.slots;let i=S.findIndex(s=>t<s.t1);if(i
  x.save();x.fillStyle='#000';x.fillRect(0,0,W,H);
  if(i>0&&s.trans==='fade'&&lt<TD){rDrawSlot(x,W,H,i-1,1);x.globalAlpha=lt/TD;rDrawSlot(x,W,H,i,p);x.globalAlpha=1}
  else if(i>0&&s.trans==='slide'&&lt<TD){const q=easeOut(lt/TD);x.save();x.translate(-W*q,0);rDrawSlot(x,W,H,i-1,1);x.restore();x.save();x.translate(W*(1-q),0);rDrawSlot(x,W,H,i,p);x.restore()}
+ else if(i>0&&s.trans==='whip'&&lt<Math.min(.2,d*.45)){const WD=Math.min(.2,d*.45),q=lt/WD,e=easeOut(q),off=-W*e,b=W*.08*Math.sin(Math.PI*Math.min(1,q*1.2));
+  const pass=(dx,al)=>{x.globalAlpha=al;x.save();x.translate(off+dx,0);rDrawSlot(x,W,H,i-1,1);x.restore();x.save();x.translate(off+W+dx,0);rDrawSlot(x,W,H,i,p);x.restore()};
+  pass(0,1);for(const k of[-2,-1,1,2])pass(k*b/2,.3);x.globalAlpha=1}
  else if(i>0&&s.trans==='zoom'&&lt<TD){const q=easeOut(lt/TD),z=1.35-.35*q;x.save();x.translate(W/2,H/2);x.scale(z,z);x.translate(-W/2,-H/2);rDrawSlot(x,W,H,i,p);x.restore()}
  else rDrawSlot(x,W,H,i,p);
  if(i>0&&s.trans==='flash'&&lt<.25){x.fillStyle=`rgba(255,255,255,${1-lt/.25})`;x.fillRect(0,0,W,H)}x.restore();return i}
@@ -1207,10 +1231,10 @@ function durTemplate(txt){const d=String(txt||'').split(/[^0-9.]+/).map(Number).
  if(d.length>40)d.length=40;let t=0;const cuts=[];d.slice(0,-1).forEach(x=>{t+=x;cuts.push({t:+t.toFixed(3),type:'cut'})});const dur=+(t+d[d.length-1]).toFixed(3);
  const R=buildReel({dur,cuts,v:{videoWidth:9,videoHeight:16}},null,`${d.length} clips (typed)`);R.thumbs=[];rStop();RS.reel=R;RS.fill=new Array(R.slots.length).fill(null);RS.trim=[];RS.sel=0;RS.t=0;saveReel();rRender();rAutoFill(true);toast(`Template ready: ${R.slots.length} clips · ${dur.toFixed(1)}s`)}
 /* ---- timing presets: encode / share / starters ---- */
-const TRC={fade:'f',flash:'x',zoom:'z',slide:'s'},TRD={f:'fade',x:'flash',z:'zoom',s:'slide'};
+const TRC={fade:'f',flash:'x',zoom:'z',slide:'s',whip:'w'},TRD={f:'fade',x:'flash',z:'zoom',s:'slide',w:'whip'};
 const PUBLIC_URL='https://rohithparjane.github.io/Snapotail/';
 const timingCode=R=>R.slots.map(s=>(+(s.t1-s.t0).toFixed(2)).toString()+(TRC[s.trans]||'')).join(',');
-function applyTiming(code,name){const parts=String(code||'').split(',').map(x=>x.trim().match(/^(\d+(?:\.\d+)?)([fxzs]?)$/)).filter(Boolean).slice(0,40);
+function applyTiming(code,name){const parts=String(code||'').split(',').map(x=>x.trim().match(/^(\d+(?:\.\d+)?)([fxzsw]?)$/)).filter(Boolean).slice(0,40);
  const d=parts.map(m=>+m[1]).filter(v=>v>=.2&&v<=60);if(!d.length||d.length!==parts.length){toast('That timing link looks broken');return false}
  let t=0;const cuts=[];parts.slice(1).forEach((m,i)=>{t+=d[i];cuts.push({t:+t.toFixed(3),type:TRD[m[2]]||'cut'})});const dur=+(t+d[d.length-1]).toFixed(3);
  const R=buildReel({dur,cuts,v:{videoWidth:9,videoHeight:16}},null,(name||`${d.length}-clip timing`).slice(0,60));R.thumbs=[];
@@ -1592,7 +1616,7 @@ function lockGate(){return new Promise(ok=>{if(!lockOn()||lockSession())return o
  s.onerror=()=>{$('#lockMsg').textContent='You’re offline. Connect once to sign in.'};document.head.append(s)})}
 
 /* ================= boot ================= */
-try{Object.defineProperty(window,'__snap',{value:Object.freeze({get D(){return D},get sel(){return sel},get crop(){return crop},get Z(){return Z},get IMG(){return IMG},get VID(){return VID},get RS(){return RS},LOCK,importFiles,reelFromFile})})}catch(e){}
+try{Object.defineProperty(window,'__snap',{value:Object.freeze({get D(){return D},get sel(){return sel},get crop(){return crop},get Z(){return Z},get IMG(){return IMG},get VID(){return VID},get RS(){return RS},LOCK,importFiles,reelFromFile,rFrame})})}catch(e){}
 makeNoise();ub();
 (async()=>{
  $('#pane').innerHTML='<h3>Templates</h3><p class="note">Preparing sample photos…</p>';
