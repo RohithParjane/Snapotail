@@ -590,15 +590,27 @@ window.addEventListener('drop',async e=>{e.preventDefault();dc=0;document.body.c
  if(target&&(target.type==='photo'||target.type==='sticker')){await fillLayer(target,ids[0]);ids=ids.slice(1)}
  ids.forEach((id,n)=>addPhotoLayer(id,p.x+n*30,p.y+n*30));commit();render()});
 
+const VHOST=(()=>{const d=document.createElement('div');d.setAttribute('aria-hidden','true');d.style.cssText='position:fixed;left:-9999px;top:0;width:2px;height:2px;overflow:hidden;opacity:0;pointer-events:none';(document.body||document.documentElement).append(d);return d})();
+const vidURL=f=>{let b=f;if(f&&!f.type){const m=/\.mov$/i.test(f.name||'')?'video/quicktime':/\.webm$/i.test(f.name||'')?'video/webm':'video/mp4';try{b=new Blob([f],{type:m})}catch(e){}}return URL.createObjectURL(b)};
+/* Load a video so frames can be read. iPhone Safari won't buffer an off-screen video until it is played, so attach it, call load(), and nudge it with a muted play/pause. */
+function openVid(src,ms=30000){const v=document.createElement('video');v.muted=true;v.defaultMuted=true;v.playsInline=true;v.setAttribute('playsinline','');v.setAttribute('webkit-playsinline','');v.setAttribute('muted','');v.preload='auto';v.crossOrigin='anonymous';
+ VHOST.append(v);v.src=src;try{v.load()}catch(e){}
+ return new Promise((ok,no)=>{let done=false,poke;const fin=(e)=>{if(done)return;done=true;clearTimeout(poke);clearTimeout(to);e?no(e):ok(v)};
+  const ready=()=>{if(v.readyState>=2&&v.videoWidth)fin()};['loadeddata','canplay','canplaythrough'].forEach(n=>v.addEventListener(n,ready));
+  v.addEventListener('loadedmetadata',()=>{ready();if(v.readyState<2){const pr=v.play();pr&&pr.then(()=>{v.pause();ready()}).catch(()=>{})}});
+  v.addEventListener('error',()=>fin(new Error('decode')));
+  poke=setTimeout(()=>{if(v.readyState<2){const pr=v.play();pr&&pr.then(()=>{v.pause();ready()}).catch(()=>{})}},1200);
+  const to=setTimeout(()=>fin(new Error('timeout')),ms)})}
+const dropVid=v=>{try{v.pause();v.removeAttribute('src');v.load();v.remove()}catch(e){}};
 const isVid=f=>f&&((f.type&&f.type.startsWith('video/'))||/\.(mp4|mov|webm|m4v)$/i.test(f.name||''));
 async function addVideo(file){if(file.size>300e6){toast('That video is too large (max 300 MB)');return null}
- const url=URL.createObjectURL(file),v=document.createElement('video');v.muted=true;v.playsInline=true;v.preload='auto';v.src=url;
- try{await new Promise((ok,no)=>{v.onloadeddata=ok;v.onerror=()=>no(new Error('decode'));setTimeout(()=>no(new Error('timeout')),20000)});
+ const url=vidURL(file);let v;
+ try{v=await openVid(url);
   if(!v.videoWidth)throw new Error('novideo');v.currentTime=Math.min(.5,(v.duration||1)/3);await new Promise(ok=>{v.onseeked=ok;setTimeout(ok,3000)})}
- catch(e){URL.revokeObjectURL(url);toast('Your browser can’t play this video format. Try an MP4 (H.264) clip.',5000);return null}
+ catch(e){if(v)dropVid(v);URL.revokeObjectURL(url);console.warn('video load failed',e&&e.message,file.type,file.name);toast(e&&e.message==='timeout'?'That video took too long to open. Try again, or use a shorter clip.':'This video couldn’t be opened. Try saving it again from Photos or Instagram.',5000);return null}
  const k=Math.min(1,1600/Math.max(v.videoWidth,v.videoHeight)),c=document.createElement('canvas');c.width=Math.round(v.videoWidth*k);c.height=Math.round(v.videoHeight*k);c.getContext('2d').drawImage(v,0,0,c.width,c.height);
  const vid='v'+Date.now().toString(36)+(++iid);VID[vid]={id:vid,url,blob:file,w:v.videoWidth,h:v.videoHeight,dur:isFinite(v.duration)?v.duration:0,name:file.name||'video'};
- const pid=await regCanvas(c,{name:file.name||'video',user:true});IMG[pid].vid=vid;return pid}
+ dropVid(v);const pid=await regCanvas(c,{name:file.name||'video',user:true});IMG[pid].vid=vid;return pid}
 const fmtT=s=>{s=Math.round(s||0);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
 async function importFiles(list){const all=[...list],fs=all.filter(f=>isImg(f)||isVid(f));if(!fs.length){toast('Only photos and videos can be added');return[]}
  const out0=[];for(const x of fs){if(isVid(x)){toast('Loading video…',4000);const id=await addVideo(x);if(id)out0.push(id)}}
@@ -1055,8 +1067,8 @@ const R_TRANS=[['cut','Cut'],['fade','Fade'],['flash','Flash'],['zoom','Zoom'],[
 const rBusy=(on,t,p)=>{$('#rBusy').classList.toggle('on',on);if(t)$('#rBusyT').textContent=t;if(p!=null)$('#rBar i').style.width=Math.round(p*100)+'%'};
 const seekTo=(v,t)=>new Promise(ok=>{let d=false;const f=()=>{if(d)return;d=true;v.removeEventListener('seeked',f);ok()};v.addEventListener('seeked',f);v.currentTime=t;setTimeout(f,2500)});
 async function analyzeVideo(file,prog){
- const url=URL.createObjectURL(file),v=document.createElement('video');v.muted=true;v.playsInline=true;v.preload='auto';v.src=url;
- try{await new Promise((ok,no)=>{v.onloadeddata=ok;v.onerror=()=>no(new Error('decode'));setTimeout(()=>no(new Error('timeout')),25000)})}catch(e){URL.revokeObjectURL(url);throw e}
+ const url=vidURL(file);let v;
+ try{v=await openVid(url)}catch(e){URL.revokeObjectURL(url);throw e}
  const dur=v.duration;if(!isFinite(dur)||dur<1.5){URL.revokeObjectURL(url);throw new Error('short')}
  const fps=dur>45?6:dur>25?8:10,n=Math.max(3,Math.floor(dur*fps)),W=36,H=64,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d',{willReadFrequently:true});
  const fr=[],lum=[];
@@ -1097,9 +1109,9 @@ async function reelFromFile(file){
   const b=await analyzeBeats(file);const R=buildReel(a,b,file.name||'reel');
   const c=document.createElement('canvas');c.width=72;c.height=128;const x=c.getContext('2d');
   for(const s of R.slots){await seekTo(a.v,Math.min(a.dur-.05,(s.t0+s.t1)/2));const k=Math.max(72/a.v.videoWidth,128/a.v.videoHeight),w=a.v.videoWidth*k,h=a.v.videoHeight*k;x.fillStyle='#000';x.fillRect(0,0,72,128);x.drawImage(a.v,(72-w)/2,(128-h)/2,w,h);R.thumbs.push(c.toDataURL('image/jpeg',.6))}
-  URL.revokeObjectURL(a.url);RS.reel=R;RS.fill=new Array(R.slots.length).fill(null);RS.trim=[];RS.sel=0;RS.t=0;saveReel();rBusy(false);rRender();rAutoFill(true);
+  dropVid(a.v);URL.revokeObjectURL(a.url);RS.reel=R;RS.fill=new Array(R.slots.length).fill(null);RS.trim=[];RS.sel=0;RS.t=0;saveReel();rBusy(false);rRender();rAutoFill(true);
   toast(`Template ready: ${R.slots.length} clips · ${R.dur.toFixed(1)}s${R.bpm?` · ${R.bpm} BPM`:''}`,4000)}
- catch(e){rBusy(false);toast(e&&e.message==='short'?'That video is too short. Use a reel of at least 2 seconds.':'Couldn’t read that video. Try an MP4, or a screen recording.',5000)}}
+ catch(e){rBusy(false);console.warn('reel scan failed',e&&e.message,file.type,file.name);toast(e&&e.message==='short'?'That video is too short. Use a reel of at least 2 seconds.':e&&e.message==='timeout'?'That reel took too long to open. Try again, or use a screen recording.':'Couldn’t read that reel. Try saving it again from Instagram, or use a screen recording.',5000)}}
 const rUserMedia=()=>Object.values(IMG).filter(I=>I.lib&&!I.cut&&I.user);
 const rLibMedia=()=>{const u=rUserMedia();return u.length?u:Object.values(IMG).filter(I=>I.lib&&!I.cut)};
 function rAutoFill(onlyEmpty){if(!RS.reel)return;const lib=rLibMedia();if(!lib.length){toast('Add photos or videos first');return}
@@ -1214,11 +1226,11 @@ const STARTERS=[{n:'Quick cuts · 16 × 0.5s',code:Array(16).fill('0.5').join(',
 const dursHTML=()=>`<details style="margin-top:6px"><summary class="note" style="cursor:pointer;margin:0">Know the clip lengths? Type them</summary><div class="row" style="margin-top:6px;gap:6px"><input type="text" id="rDurs" inputmode="decimal" placeholder="3, 2, 4, 2.5, 1.5" style="flex:1"><button class="btn" id="rDurGo">Create</button></div></details>`;
 const startersHTML=()=>`<details style="margin-top:6px"><summary class="note" style="cursor:pointer;margin:0">Or start from a basic timing</summary><div class="chips" style="margin-top:6px">${STARTERS.map((x,i)=>`<button data-starter="${i}">${x.n}</button>`).join('')}</div></details>`;
 /* ---- best moment: most active window of each video ---- */
-async function vidActivity(V){if(V.act)return V.act;const v=document.createElement('video');v.muted=true;v.preload='auto';v.src=V.url;
- await new Promise(ok=>{v.onloadeddata=ok;v.onerror=ok;setTimeout(ok,10000)});const dur=Math.min(isFinite(v.duration)?v.duration:0,120);if(!dur){V.act={fps:4,a:[0]};return V.act}
+async function vidActivity(V){if(V.act)return V.act;let v;try{v=await openVid(V.url,15000)}catch(e){V.act={fps:4,a:[0]};return V.act}
+ const dur=Math.min(isFinite(v.duration)?v.duration:0,120);if(!dur){dropVid(v);V.act={fps:4,a:[0]};return V.act}
  const fps=dur>60?2:4,n=Math.max(1,Math.floor(dur*fps)),c=document.createElement('canvas');c.width=24;c.height=40;const x=c.getContext('2d',{willReadFrequently:true});let prev=null;const a=[];
  for(let i=0;i<n;i++){await seekTo(v,Math.min(dur-.05,i/fps));x.drawImage(v,0,0,24,40);const d=x.getImageData(0,0,24,40).data;let sum=0;if(prev)for(let k=0;k<d.length;k+=4)sum+=Math.abs(d[k]-prev[k])+Math.abs(d[k+1]-prev[k+1])+Math.abs(d[k+2]-prev[k+2]);a.push(prev?sum/(24*40*3*255):0);prev=d}
- v.removeAttribute('src');v.load();V.act={fps,a};return V.act}
+ dropVid(v);V.act={fps,a};return V.act}
 async function bestFor(i,announce,taken){const s=RS.reel.slots[i],I=IMG[RS.fill[i]];if(!I||!I.vid||!VID[I.vid])return;const V=VID[I.vid],len=s.t1-s.t0,maxS=Math.max(0,(V.dur||0)-len);
  if(maxS<.15){RS.trim[i]=0;saveReel();return}if(announce)toast('Finding the best moment…',2500);const {fps,a}=await vidActivity(V),w=Math.max(1,Math.round(len*fps));
  let best=-1,bs=0;for(let st=0;st<=Math.round(maxS*fps);st++){if(taken&&taken.some(([p,q])=>st/fps<q&&st/fps+len>p))continue;let sum=0;for(let k=st;k<st+w&&k<a.length;k++)sum+=a[k];if(sum>best){best=sum;bs=st/fps}}
@@ -1580,7 +1592,7 @@ function lockGate(){return new Promise(ok=>{if(!lockOn()||lockSession())return o
  s.onerror=()=>{$('#lockMsg').textContent='You’re offline. Connect once to sign in.'};document.head.append(s)})}
 
 /* ================= boot ================= */
-try{Object.defineProperty(window,'__snap',{value:Object.freeze({get D(){return D},get sel(){return sel},get crop(){return crop},get Z(){return Z},get IMG(){return IMG},get VID(){return VID},get RS(){return RS},LOCK})})}catch(e){}
+try{Object.defineProperty(window,'__snap',{value:Object.freeze({get D(){return D},get sel(){return sel},get crop(){return crop},get Z(){return Z},get IMG(){return IMG},get VID(){return VID},get RS(){return RS},LOCK,importFiles,reelFromFile})})}catch(e){}
 makeNoise();ub();
 (async()=>{
  $('#pane').innerHTML='<h3>Templates</h3><p class="note">Preparing sample photos…</p>';
