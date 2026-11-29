@@ -14,10 +14,18 @@ Designed by [Rohit Parjane](https://www.linkedin.com/in/rohit-parjane/).
 - **Collage tools:** Shuffle layout, outer margin, inner spacing, corner radius, six one-tap themes, and a background palette taken from your photos.
 - **Sizes:** one-tap 4:5, 9:16, 1:1, 2:3 and 16:9, plus Instagram carousels of up to 10 slides that export as separate images.
 - **Text and stickers:** 9 fonts, curved text, label pills and 18 vector decorations.
-- **AI layout:** inside Claude, the app can send small previews of your screenshots to Claude, which designs a complete editable layout. It only does this when you tap Generate. Smart layout is the offline alternative.
+- **AI layout:** pick **Gemini**, **ChatGPT** or **Claude**. The AI looks at your screenshots or photos and designs a complete, editable layout. Small previews are sent only when you tap Generate. Smart layout is the offline alternative.
+  - **Gemini:** paste a free API key from [Google AI Studio](https://aistudio.google.com/apikey). The newest Gemini Flash model is picked automatically.
+  - **ChatGPT:** paste an OpenAI API key from [platform.openai.com](https://platform.openai.com/api-keys) (paid usage). The default model is `gpt-5.5`, and you can change it in the Model field.
+  - Your key is stored only in your browser (localStorage) and sent only to that provider. It never touches this repo or any server.
+  - **Claude:** works when Snapotail is opened inside the Claude app or claude.ai.
 - **Export:** PNG (transparent background optional) and JPG at 1×–3×, SVG, and "Copy for Figma", which pastes as editable layers.
 - **Drafts:** work auto-saves in IndexedDB on your device.
 - **Works on Android phones:** touch gestures (pinch to resize or rotate, pinch to zoom) and a phone layout.
+
+## Live
+
+https://rohithparjane.github.io/Snapotail/
 
 ## Run it
 
@@ -38,6 +46,7 @@ Playwright end-to-end tests cover desktop (49 checks) and an Android phone viewp
 pip install playwright && playwright install chrome
 python3 tests/qa_desktop.py
 python3 tests/qa_mobile.py
+python3 tests/qa_ai.py      # Gemini / ChatGPT flow with mocked APIs
 ```
 
 ## Credits

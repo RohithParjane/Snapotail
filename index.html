@@ -97,7 +97,7 @@ body.drag #over{display:grid}
 .f>label,.lbl{font-size:12px;color:var(--mut);display:flex;justify-content:space-between}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 input[type=range]{width:100%;accent-color:var(--acc);height:24px;margin:0}
-input[type=number],input[type=text],select,textarea{width:100%;min-height:36px;border:1px solid var(--line);background:var(--panel2);border-radius:9px;padding:6px 10px;font-size:14px}
+input[type=number],input[type=text],input[type=password],select,textarea{width:100%;min-height:36px;border:1px solid var(--line);background:var(--panel2);border-radius:9px;padding:6px 10px;font-size:14px}
 textarea{min-height:70px;resize:vertical}
 input[type=color]{width:36px;height:36px;border:1px solid var(--line);border-radius:9px;background:var(--panel2);padding:3px;cursor:pointer;flex:none}
 .seg{display:flex;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:3px;gap:2px;flex-wrap:wrap}
@@ -141,7 +141,7 @@ input[type=color]{width:36px;height:36px;border:1px solid var(--line);border-rad
  nav .mob{display:grid}#hint{display:none}
  body.hassel:not(.paneOn) .pane,body.tabpage .pane{display:none}body:not(.hassel):not(.tabpage) .insp,body.paneOn:not(.tabpage) .insp{display:none}
  .insp{border-top:0}
- input[type=number],input[type=text],select,textarea,.ai textarea{font-size:16px}
+ input[type=number],input[type=text],input[type=password],select,textarea,.ai textarea{font-size:16px}
  .pane{order:3;border:0;max-height:none}.insp{order:4;border:0;border-top:1px solid var(--line)}
  .doc,#hdrUndo,.priv{display:none}
  .sbox{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto;height:100%}
@@ -658,9 +658,13 @@ $('#rail').onclick=e=>{const b=e.target.closest('button');if(!b)return;TAB=b.dat
 function panel(){const p=$('#pane');
  if(TAB==='page'){p.innerHTML='';return}
  if(TAB==='templates'&&!READY){p.innerHTML='<h3>Templates</h3><p class="note">Preparing sample photos…</p>';return}
- if(TAB==='templates'){p.innerHTML=`<div class="magic ai"><b>✦ AI layout from your screenshots</b><span class="note" style="margin:0">Claude looks at your uploaded screenshots or photos and designs a complete, editable layout. Small previews are sent to Claude only when you tap Generate.</span>
+ if(TAB==='templates'){p.innerHTML=`<div class="magic ai"><b>✦ AI layout from your screenshots</b><span class="note" style="margin:0">AI looks at your screenshots or photos and designs a complete, editable layout. Small previews go to the AI you pick, only when you tap Generate.</span>
+  <div class="seg" id="aiProv">${[['claude','Claude'],['gemini','Gemini'],['openai','ChatGPT']].map(([v,n])=>`<button data-v="${v}" class="${AIP===v?'on':''}">${n}</button>`).join('')}</div>
+  ${AIP==='claude'?'':`<input type="password" id="aiKey" autocomplete="off" spellcheck="false" placeholder="Paste your ${AIP==='gemini'?'Gemini':'OpenAI'} API key" value="${esc(AIK[AIP]||'')}">
+  <div class="row" style="gap:6px"><input type="text" id="aiModel" placeholder="Model: auto" value="${esc(AIM[AIP]||'')}" style="flex:1"><a class="note" style="margin:0" href="${AIP==='gemini'?'https://aistudio.google.com/apikey':'https://platform.openai.com/api-keys'}" target="_blank" rel="noopener">${AIP==='gemini'?'Get a free key ↗':'Get a key ↗'}</a></div>
+  <span class="note" style="margin:0">🔑 Your key is saved only in this browser and sent only to ${AIP==='gemini'?'Google':'OpenAI'}.</span>`}
   <textarea id="aiVibe" placeholder="Optional: purpose or vibe, e.g. “Dribbble shot for my fitness app” or “warm Goa trip recap”">${esc(AIV)}</textarea>
-  <div class="grid2"><button class="btn pri" id="aiGo"${SAMPLE&&AIIMG?'':' disabled'}>Generate with AI</button><button class="btn" id="smartGo" title="Works offline, nothing leaves your device">Smart layout</button></div><div id="aiOut">${AIMSG||(SAMPLE&&AIIMG?'Uses your Photos library (up to '+Math.min(AIIMG,8)+' images).':'AI needs the Claude app or claude.ai. Smart layout works offline.')}</div></div>
+  <div class="grid2"><button class="btn pri" id="aiGo"${aiReady()?'':' disabled'}>Generate with AI</button><button class="btn" id="smartGo" title="Works offline, nothing leaves your device">Smart layout</button></div><div id="aiOut">${AIMSG||aiHint()}</div></div>
   <h3>Templates</h3><p class="note" style="margin:-6px 0 12px">Editorial layouts from scrapbook to big-type pop-outs. Drop your photos onto any frame.</p><div class="grid2">${TPLS.map((t,i)=>`<button class="tpl${t.S>1?' wide':''}" data-tp="${i}"><div class="pv">${tplThumb(i)}</div><b>${t.n}</b></button>`).join('')}</div>`}
  else if(TAB==='photos'){const ids=Object.values(IMG).filter(I=>I.lib);p.innerHTML=`<h3>Photos</h3><div class="zone" id="zone" tabindex="0" role="button"><strong>Upload photos</strong>Drop, browse, or paste with Ctrl/⌘ + V</div><p class="note">🔒 Photos stay in your browser. Nothing is uploaded.</p><p class="note">Drag a photo onto a frame to fill it, or click to add it as a new layer. Use ✂ to remove the background or make a sticker.</p><div class="grid3" style="margin-top:12px">${ids.map(I=>`<div class="lib${I.cut?' cut':''}" draggable="true" data-img="${I.id}" title="${esc(I.name)}"><img src="${I.url}" alt="${esc(I.name)}"><button data-cut="${I.id}" title="Cutout studio">✂</button></div>`).join('')}</div>`;
   $('#zone').onclick=()=>{pickTarget=null;$('#file').click()}}
@@ -672,9 +676,12 @@ function panel(){const p=$('#pane');
  else if(TAB==='text'){p.innerHTML=`<h3>Text</h3>${TEXTP.map((t,i)=>`<button class="tp" data-tx="${i}" style="font-family:'${t.font}';font-weight:${t.weight};${t.italic?'font-style:italic;':''}font-size:${t.pv}px;letter-spacing:${t.ls||0}em">${esc(t.label)}</button>`).join('')}`}
  else{p.innerHTML=`<h3>Layers</h3><p class="note" style="margin:-6px 0 10px">Top of the list is in front.</p>${[...D.layers].reverse().map(L=>{const ic=L.type==='photo'&&L.src?`<img src="${IMG[L.src]?.url}" alt="">`:L.type==='sticker'&&L.baked?`<img src="${IMG[L.baked]?.url}" alt="" style="object-fit:contain">`:L.type==='text'?'T':L.type==='shape'?'◆':'＋';
   return`<div class="lay${L.id===sel?' on':''}" data-ly="${L.id}"><span class="ico">${ic}</span><span class="nm">${esc(lname(L))}${L.popOf?' 🔗':''}</span><button data-lv="${L.id}" title="${L.hidden?'Show':'Hide'}">${L.hidden?'◌':'●'}</button><button data-lu="${L.id}" title="Move up">↑</button><button data-ld="${L.id}" title="Move down">↓</button></div>`}).join('')||'<p class="note">No layers yet.</p>'}`}}
-$('#pane').addEventListener('input',e=>{if(e.target.id==='aiVibe')AIV=e.target.value});
+$('#pane').addEventListener('input',e=>{if(e.target.id==='aiVibe')AIV=e.target.value;
+ if(e.target.id==='aiKey'){AIK[AIP]=e.target.value.trim();saveAI();const b=$('#aiGo');if(b)b.disabled=!aiReady();const o=$('#aiOut');if(o&&!AIMSG)o.textContent=aiHint()}
+ if(e.target.id==='aiModel'){AIM[AIP]=e.target.value.trim();saveAI()}});
 $('#pane').addEventListener('click',async e=>{const t=e.target;
  if(t.closest('[data-el],[data-tx],[data-img]:not([data-cut])'))setTimeout(()=>document.body.classList.remove('paneOn'),0);
+ const pv=t.closest('#aiProv button');if(pv){AIP=pv.dataset.v;AIMSG='';saveAI();panel();return}
  if(t.closest('#aiGo')){aiLayout();return}if(t.closest('#smartGo')){smartLayout();return}
  const tp=t.closest('[data-tp]');if(tp){applyTpl(+tp.dataset.tp);return}
  const cut=t.closest('[data-cut]');if(cut){e.stopPropagation();openStudio(cut.dataset.cut,{kind:'lib',auto:true});return}
@@ -1019,8 +1026,32 @@ function tplThumb(i){if(thumbCache[i])return thumbCache[i];const keep=D;D=tplDoc
 function applyTpl(i){D=tplDoc(i);sel=null;crop=false;commit();dirty=true;render();toast(`“${TPLS[i].n}” applied. Drop your photos onto the frames.`)}
 
 /* ================= AI + smart layout ================= */
-let SAMPLE=null,AIIMG=0,AIV='',AIMSG='';
-(async()=>{try{if(window.claude&&typeof claude.use==='function'){SAMPLE=await claude.use('sample');if(SAMPLE){const l=await SAMPLE.limits().catch(()=>null);AIIMG=l&&l.images?l.images.maxCount:0}}}catch(e){SAMPLE=null}dirty=true;render()})();
+let SAMPLE=null,AIIMG=0,AIV='',AIMSG='',AIP='gemini',AIK={gemini:'',openai:''},AIM={gemini:'',openai:''};
+const IN_CLAUDE=!!(window.claude&&typeof window.claude.use==='function');
+try{const a=JSON.parse(localStorage.getItem('snapotail-ai')||'{}');if(a.p)AIP=a.p;if(a.k)AIK=Object.assign(AIK,a.k);if(a.m)AIM=Object.assign(AIM,a.m)}catch(e){}
+try{if(IN_CLAUDE&&!localStorage.getItem('snapotail-ai'))AIP='claude'}catch(e){if(IN_CLAUDE)AIP='claude'}
+const saveAI=()=>{try{localStorage.setItem('snapotail-ai',JSON.stringify({p:AIP,k:AIK,m:AIM}))}catch(e){}};
+const aiReady=()=>AIP==='claude'?!!(SAMPLE&&AIIMG):!!AIK[AIP];
+const aiHint=()=>AIP==='claude'?(SAMPLE&&AIIMG?'Uses your Photos library (up to '+Math.min(AIIMG,8)+' images).':'Claude works when Snapotail is open inside the Claude app or claude.ai. Pick Gemini or ChatGPT here.'):
+ (IN_CLAUDE?'Gemini and ChatGPT can’t be reached from inside Claude. Use them on rohithparjane.github.io/Snapotail, or pick Claude.':AIK[AIP]?'Ready. Uses your Photos library (up to 8 images).':(AIP==='gemini'?'Paste a free Gemini API key from Google AI Studio to start.':'Paste an OpenAI API key (paid usage) to start.'));
+(async()=>{try{if(IN_CLAUDE){SAMPLE=await claude.use('sample');if(SAMPLE){const l=await SAMPLE.limits().catch(()=>null);AIIMG=l&&l.images?l.images.maxCount:0}}}catch(e){SAMPLE=null}dirty=true;render()})();
+const b64=b=>new Promise(ok=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.readAsDataURL(b)});
+const parseJ=t=>{t=String(t||'').trim();try{return JSON.parse(t)}catch(e){}const m=t.match(/```(?:json)?\s*([\s\S]*?)```/);if(m){try{return JSON.parse(m[1])}catch(e){}}const a=t.indexOf('{'),z=t.lastIndexOf('}');if(a>=0&&z>a){try{return JSON.parse(t.slice(a,z+1))}catch(e){}}throw{code:'invalid_json'}};
+const apiErr=async(r,j)=>({code:r.status===401||r.status===403||r.status===400&&/key/i.test(j?.error?.message||'')?'bad_key':r.status===429?'rate_limited':'api',message:(j&&j.error&&j.error.message)||('HTTP '+r.status)});
+async function pickGemini(key){const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200',{headers:{'x-goog-api-key':key}});const j=await r.json().catch(()=>null);if(!r.ok)throw await apiErr(r,j);
+ const ok=(j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent')&&/gemini-\d/.test(m.name)&&!/(lite|image|tts|live|audio|embed|robotics|computer|nano)/i.test(m.name));
+ const ver=n=>parseFloat((n.match(/gemini-(\d+(?:\.\d+)?)/)||[])[1]||0),score=m=>ver(m.name)*10+(/flash/.test(m.name)?3:0)+(/preview|exp/.test(m.name)?-2:0);
+ ok.sort((a,b)=>score(b)-score(a));if(!ok.length)throw{code:'api',message:'No suitable Gemini model found for this key'};return ok[0].name.replace(/^models\//,'')}
+async function callGemini(prompt,blobs,key,model){if(!model)model=await pickGemini(key);
+ const parts=[{text:prompt}];for(const b of blobs)parts.push({inline_data:{mime_type:'image/jpeg',data:await b64(b)}});
+ const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify({contents:[{role:'user',parts}],generationConfig:{responseMimeType:'application/json',temperature:.9}})});
+ const j=await r.json().catch(()=>null);if(!r.ok)throw await apiErr(r,j);
+ const t=((j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[]).map(p=>p.text||'').join('');if(!t)throw{code:'api',message:'Gemini returned no text'+(j.promptFeedback&&j.promptFeedback.blockReason?' ('+j.promptFeedback.blockReason+')':'')};return{json:parseJ(t),model}}
+async function callOpenAI(prompt,blobs,key,model){model=model||'gpt-5.5';
+ const content=[{type:'input_text',text:prompt}];for(const b of blobs)content.push({type:'input_image',image_url:'data:image/jpeg;base64,'+await b64(b)});
+ const r=await fetch('https://api.openai.com/v1/responses',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+key},body:JSON.stringify({model,input:[{role:'user',content}],text:{format:{type:'json_object'}}})});
+ const j=await r.json().catch(()=>null);if(!r.ok)throw await apiErr(r,j);
+ const t=j.output_text||(j.output||[]).flatMap(o=>o.content||[]).filter(c=>c.type==='output_text').map(c=>c.text).join('');return{json:parseJ(t),model}}
 const goTab=t=>{TAB=t;$$('#rail button').forEach(x=>x.classList.toggle('on',x.dataset.t===t));document.body.classList.toggle('tabpage',t==='page');panel()};
 const srcPhotos=()=>{const u=Object.values(IMG).filter(I=>I.user&&I.lib&&!I.cut).map(I=>I.id);return u.length?u:[...new Set(photos().map(l=>l.src))]};
 const hexOk=v=>typeof v==='string'&&/^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(v.trim())?v.trim():null;
@@ -1056,15 +1087,23 @@ function fromAI(j,use){if(!j||typeof j!=='object')return null;const cv=j.canvas|
  if(!layers.length)return null;
  return{W,H,slides,bg:{type:['solid','gradient','paper'].includes(bg.type)?bg.type:'solid',c1:hexOk(bg.c1)||'#efe9e1',c2:hexOk(bg.c2)||'#cfc6b8',angle:num(bg.angle,135,0,360),grain:.5},layers}}
 let aiCtl=null;
-async function aiLayout(){const ids=srcPhotos();if(!SAMPLE){toast('AI layout is available inside the Claude app or claude.ai');return}
- if(!Object.values(IMG).some(I=>I.user&&I.lib&&!I.cut)){toast('Upload your screenshots or photos first');goTab('photos');return}
- const use=ids.slice(0,Math.min(AIIMG||6,8)),btn=$('#aiGo');AIMSG='Designing your layout… usually 20–60 seconds.';if($('#aiOut'))$('#aiOut').textContent=AIMSG;if(btn)btn.disabled=true;
+async function aiLayout(){const ids=srcPhotos();if(!ids.length){toast('Upload your screenshots or photos first');goTab('photos');return}
+ if(!aiReady()){toast(AIP==='claude'?'Claude AI works inside the Claude app':'Paste your API key first');return}
+ const max=AIP==='claude'?Math.min(AIIMG||6,8):8,use=ids.slice(0,max),btn=$('#aiGo'),name={claude:'Claude',gemini:'Gemini',openai:'ChatGPT'}[AIP];
+ AIMSG=`${name} is designing your layout… usually 10–60 seconds.`;if($('#aiOut'))$('#aiOut').textContent=AIMSG;if(btn)btn.disabled=true;
  try{const blobs=[];for(const id of use){const c=await imgCanvas(id,1000);blobs.push(await cBlob(c,'image/jpeg',.85))}
-  const info=use.map((id,i)=>`${i+1}: ${IMG[id].w}x${IMG[id].h}`).join('\n');await document.fonts.ready;
-  const j=await SAMPLE.json(aiPrompt(info,AIV.slice(0,400),use.length),{images:blobs,cache:false});
-  const doc=fromAI(j,use);if(!doc)throw{code:'invalid_json'};D=doc;sel=null;crop=false;commit();dirty=true;AIMSG='Done. Every element is editable. Generate again for another take.';render();toast('AI layout ready ✦')}
- catch(e){const c=e&&e.code;AIMSG=c==='not_granted'||c==='sampling_disabled'?'Claude access isn’t allowed for this page. Smart layout still works.':c==='rate_limited'?'Too many requests right now. Try again in a minute.':c==='invalid_json'?'The AI reply wasn’t usable. Try again.':c==='images_unavailable'?'Images can’t be sent from this view. Try Smart layout.':'AI layout failed. Try again or use Smart layout.';toast(AIMSG,4000)}
- const b2=$('#aiGo');if(b2)b2.disabled=false;dirty=true;render()}
+  const info=use.map((id,i)=>`${i+1}: ${IMG[id].w}x${IMG[id].h}`).join('\n'),prompt=aiPrompt(info,AIV.slice(0,400),use.length);await document.fonts.ready;
+  let j,used='';
+  if(AIP==='claude')j=await SAMPLE.json(prompt,{images:blobs,cache:false});
+  else{const r=await (AIP==='gemini'?callGemini:callOpenAI)(prompt,blobs,AIK[AIP],AIM[AIP]);j=r.json;used=r.model}
+  const doc=fromAI(j,use);if(!doc)throw{code:'invalid_json'};D=doc;sel=null;crop=false;commit();dirty=true;
+  AIMSG=`Done with ${name}${used?' ('+used+')':''}. Every element is editable. Generate again for another take.`;render();toast('AI layout ready ✦')}
+ catch(e){const c=e&&e.code;
+  AIMSG=e instanceof TypeError?(IN_CLAUDE?'Gemini and ChatGPT can’t be reached from inside Claude. Open rohithparjane.github.io/Snapotail to use them.':'Couldn’t reach '+name+'. Check your internet connection.'):
+   c==='bad_key'?`${name} rejected the API key. Check it and try again.`:c==='not_granted'||c==='sampling_disabled'?'Claude access isn’t allowed for this page. Smart layout still works.':
+   c==='rate_limited'?'Too many requests or quota used up. Try again in a minute.':c==='invalid_json'?'The AI reply wasn’t usable. Try again.':c==='images_unavailable'?'Images can’t be sent from this view. Try Smart layout.':
+   (e&&e.message?`${name} error: ${String(e.message).slice(0,160)}`:'AI layout failed. Try again or use Smart layout.');toast(AIMSG,4500)}
+ const b2=$('#aiGo');if(b2)b2.disabled=!aiReady();dirty=true;render()}
 async function smartLayout(){const ids=srcPhotos().slice(0,9);if(!ids.length){toast('Upload a few screenshots or photos first');goTab('photos');return}
  const pal=await photoPalette(ids);const kind=id=>{const a=IMG[id].w/IMG[id].h;if(a<.62)return'phone';if(a>1.25){const d=PALC[id];if(d){const bins=new Map();let n=0;for(let i=0;i<d.length;i+=4){const k=(d[i]>>5)<<6|(d[i+1]>>5)<<3|(d[i+2]>>5);bins.set(k,(bins.get(k)||0)+1);n++}if(Math.max(...bins.values())/n>.28)return'browser'}}return'photo'};
  const ks=ids.map(kind),ui=ks.filter(k=>k!=='photo').length>=ids.length/2;
