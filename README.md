@@ -19,6 +19,9 @@ Designed by [Rohit Parjane](https://www.linkedin.com/in/rohit-parjane/).
   - **ChatGPT:** paste an OpenAI API key from [platform.openai.com](https://platform.openai.com/api-keys) (paid usage). The default model is `gpt-5.5`, and you can change it in the Model field.
   - Your key is stored only in your browser (localStorage) and sent only to that provider. It never touches this repo or any server.
   - **Claude:** works when Snapotail is opened inside the Claude app or claude.ai.
+- **Video clips:** drop MP4/WebM/MOV clips into any frame. They show a ▶ badge in the editor, play inside their frame in video exports, and a carousel slide holding a clip exports as its own MP4. Clips are silent for now.
+- **Video export:** animated MP4 (WebM where MP4 isn't supported) with Pop in, Fade or Ken Burns motion. Carousels pan across their slides like a Reel.
+- **iPhone photos:** HEIC/HEIF files open in every browser, with in-browser conversion via `heic2any` where needed.
 - **Export:** PNG (transparent background optional) and JPG at 1×–3×, SVG, and "Copy for Figma", which pastes as editable layers.
 - **Drafts:** work auto-saves in IndexedDB on your device.
 - **Works on Android phones:** touch gestures (pinch to resize or rotate, pinch to zoom) and a phone layout.
@@ -47,6 +50,8 @@ pip install playwright && playwright install chrome
 python3 tests/qa_desktop.py
 python3 tests/qa_mobile.py
 python3 tests/qa_ai.py      # Gemini / ChatGPT flow with mocked APIs
+python3 tests/qa_video.py   # MP4 export (needs ffprobe)
+python3 tests/qa_vclip.py   # video clips in frames and carousels (needs /tmp/clip_*.mp4 test clips)
 ```
 
 ## Credits

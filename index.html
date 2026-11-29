@@ -79,6 +79,7 @@ body.drag #over{display:grid}
 .lib{position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;background:var(--panel2);border:1px solid var(--line);cursor:grab}
 .lib img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
 .lib.cut img{object-fit:contain;padding:6px;background:repeating-conic-gradient(rgba(127,127,127,.18) 0 25%,transparent 0 50%) 0 0/14px 14px}
+.lib .vb{position:absolute;left:5px;top:5px;background:rgba(0,0,0,.65);color:#fff;border-radius:6px;font-size:10.5px;padding:1px 6px;pointer-events:none}
 .lib button{position:absolute;bottom:4px;right:4px;border:0;border-radius:7px;background:rgba(0,0,0,.7);color:#fff;font-size:11px;padding:3px 7px;cursor:pointer}
 .el{aspect-ratio:1;border-radius:10px;border:1px solid var(--line);background:var(--panel2);cursor:pointer;padding:8px;display:grid;place-items:center}
 .el:hover{border-color:var(--acc)}
@@ -112,6 +113,10 @@ input[type=color]{width:36px;height:36px;border:1px solid var(--line);border-rad
 .magic b{font-size:13px}
 .pop{position:absolute;right:12px;top:52px;width:250px;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 20px 50px rgba(0,0,0,.35);padding:12px;display:none;z-index:20}
 .pop.on{display:grid;gap:8px}
+#vidOv{position:fixed;inset:0;background:rgba(5,6,8,.72);display:none;z-index:55;place-items:center;padding:20px}
+#vidOv.on{display:grid}#vidOv>div{background:var(--panel);border-radius:16px;padding:18px;display:grid;gap:12px;width:min(420px,100%);text-align:center}
+#vidOv canvas{width:100%;height:auto;max-height:52vh;object-fit:contain;border-radius:10px;background:#000}
+#vidBar{height:6px;border-radius:3px;background:var(--line);overflow:hidden}#vidBar i{display:block;height:100%;width:0;background:var(--acc)}
 #toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,16px);background:var(--ink);color:var(--panel);padding:10px 16px;border-radius:10px;opacity:0;transition:.25s;pointer-events:none;z-index:60;max-width:90vw;font-size:13.5px}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 /* cutout studio */
@@ -160,6 +165,10 @@ input[type=color]{width:36px;height:36px;border:1px solid var(--line);border-rad
   <div class="pop" id="exportPop">
     <button class="btn pri full" data-x="figma">Copy for Figma (SVG)</button>
     <button class="btn full" data-x="share" id="shareBtn" hidden>Share to Instagram / apps</button><div class="grid3"><button class="btn" data-x="png">PNG</button><button class="btn" data-x="jpg">JPG</button><button class="btn" data-x="svg">SVG</button></div>
+    <div class="lbl">Video</div>
+    <div class="seg" id="vidAnim"><button data-v="pop" class="on">Pop in</button><button data-v="fade">Fade</button><button data-v="kenburns">Ken Burns</button></div>
+    <div class="seg" id="vidDur"><button data-v="5">5s</button><button data-v="8" class="on">8s</button><button data-v="12">12s</button></div>
+    <button class="btn full" data-x="video" id="vidBtn">🎬 Export video</button>
     <div class="lbl">Image scale</div>
     <div class="seg" id="scaleSeg"><button data-v="1">1×</button><button data-v="2">2×</button><button data-v="3">3×</button></div>
     <p class="note">Carousels export one image per slide, in order, ready to post. Copy for Figma, then press Ctrl/⌘ + V on a Figma canvas. Text arrives as editable text layers.</p>
@@ -209,8 +218,9 @@ input[type=color]{width:36px;height:36px;border:1px solid var(--line);border-rad
   </div>
 </div>
 
-<input type="file" id="file" accept="image/*" multiple hidden>
+<input type="file" id="file" accept="image/*,video/*,.heic,.heif,.HEIC,.HEIF,.mov,.mp4,.webm,.m4v" multiple hidden>
 <div id="toast" role="status"></div>
+<div id="vidOv" role="dialog" aria-label="Recording video"><div><b id="vidT">Recording video…</b><canvas id="vidC"></canvas><div id="vidBar"><i></i></div><button class="btn" id="vidStop">Cancel</button></div></div>
 
 <script>
 {
@@ -225,14 +235,23 @@ const FILTERS={none:null,warm:'1.1 0 0 0 .03  0 1 0 0 .01  0 0 .88 0 0  0 0 0 1 
 const CSSF={none:'none',warm:'sepia(.25) saturate(1.15)',cool:'hue-rotate(-12deg) saturate(1.05)',mono:'grayscale(1)',fade:'contrast(.85) brightness(1.08) saturate(.85)',vivid:'saturate(1.5) contrast(1.05)',noir:'grayscale(1) contrast(1.35)'};
 
 /* ================= images ================= */
-const IMG={};let iid=0;
+const IMG={},VID={};let iid=0;
 const loadImg=src=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=src});
 const toData=b=>new Promise(ok=>{const r=new FileReader();r.onload=()=>ok(r.result);r.readAsDataURL(b)});
 const cBlob=(c,t='image/png',q=.92)=>new Promise(ok=>c.toBlob(ok,t,q));
 async function regCanvas(c,opt={}){const type=opt.png||opt.cut?'image/png':'image/jpeg',b=await cBlob(c,type,.9);
  const id='i'+Date.now().toString(36)+(++iid);IMG[id]={id,url:URL.createObjectURL(b),data:await toData(b),w:c.width,h:c.height,name:opt.name||'photo',cut:!!opt.cut,lib:opt.lib!==false,user:!!opt.user};return id}
+const isHeic=(b,name)=>/image\/hei[cf]/i.test(b.type||'')||/\.(heic|heif)$/i.test(name||b.name||'');
+const isImg=f=>f&&((f.type&&f.type.startsWith('image/'))||/\.(heic|heif|jpe?g|png|webp|gif|avif|bmp)$/i.test(f.name||''));
+let heicP=null;
+function loadHeic(){if(heicP)return heicP;heicP=new Promise((ok,no)=>{if(window.heic2any)return ok(window.heic2any);const urls=['https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js','https://unpkg.com/heic2any@0.0.4/dist/heic2any.min.js'];let n=0;
+ const t=()=>{if(n>=urls.length){heicP=null;return no(new Error('heic2any unavailable'))}const s=document.createElement('script');s.src=urls[n++];s.onload=()=>window.heic2any?ok(window.heic2any):t();s.onerror=()=>{s.remove();t()};document.head.append(s)};t()});return heicP}
 async function addBlob(blob,name){
- const u=URL.createObjectURL(blob);let im;try{im=await loadImg(u)}catch(e){URL.revokeObjectURL(u);toast('Could not read '+(name||'that file'));return null}
+ let u=URL.createObjectURL(blob),im=null;try{im=await loadImg(u)}catch(e){im=null}
+ if(!im&&isHeic(blob,name)){URL.revokeObjectURL(u);toast('Converting iPhone photo (HEIC)…',6000);
+  try{const h=await loadHeic();let out=await h({blob,toType:'image/jpeg',quality:.92});if(Array.isArray(out))out=out[0];u=URL.createObjectURL(out);im=await loadImg(u);blob=out}
+  catch(e){toast('Couldn’t convert this HEIC photo. Check your internet connection, or set iPhone Settings → Camera → Formats → Most Compatible.',6000);return null}}
+ if(!im){URL.revokeObjectURL(u);toast('Could not read '+(name||'that file'));return null}
  const k=Math.min(1,2600/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');
  c.width=Math.max(1,Math.round(im.naturalWidth*k));c.height=Math.max(1,Math.round(im.naturalHeight*k));c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);
  const png=blob.type==='image/png'||blob.type==='image/svg+xml'||blob.type==='image/webp';
@@ -347,15 +366,16 @@ function makeNoise(){const c=document.createElement('canvas');c.width=c.height=3
  for(let i=0;i<d.data.length;i+=4){const v=Math.random()*255|0,a=Math.random()<.55?Math.random()*38:0;d.data[i]=d.data[i+1]=d.data[i+2]=v;d.data[i+3]=a}
  x.putImageData(d,0,0);for(let i=0;i<260;i++){x.fillStyle=`rgba(${Math.random()<.5?0:255},${Math.random()<.5?40:200},${Math.random()<.5?60:220},.08)`;x.fillRect(Math.random()*300,Math.random()*300,1+Math.random()*2,1+Math.random()*2)}NOISE=c.toDataURL('image/png')}
 let k=1,TB=0; // display scale
-function build(mode,tx){ // mode: edit | svg | raster
+function build(mode,tx,opt){ // mode: edit | svg | raster
  const E=mode==='edit',href=id=>(E||mode==='thumb')?IMG[id].url:IMG[id].data;
  let defs=`<linearGradient id="tapeSheen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient><linearGradient id="glassSheen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".28"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>`;
  const used=new Set(),{W,H,bg}=D;let body='';
  if(bg.type==='gradient')defs+=`<linearGradient id="bgG" x1="0" y1="0" x2="1" y2="0" gradientTransform="rotate(${bg.angle-90} .5 .5)"><stop offset="0" stop-color="${bg.c1}"/><stop offset="1" stop-color="${bg.c2}"/></linearGradient>`;
  let bgm=bg.type==='none'?'':`<rect width="${W}" height="${H}" fill="${bg.type==='gradient'?'url(#bgG)':bg.c1}"/>`;
  if(bg.type==='paper'){defs+=`<pattern id="grain" width="300" height="300" patternUnits="userSpaceOnUse"><image xlink:href="${NOISE}" width="300" height="300"/></pattern>`;bgm+=`<rect width="${W}" height="${H}" fill="url(#grain)" opacity="${bg.grain}"/>`}
+ if(opt&&opt.only)bgm='';
  D.layers.forEach((L0,i)=>{
-  if(L0.hidden)return;
+  if(L0.hidden)return;if(opt&&(opt.bgOnly||(opt.only&&opt.only!==L0.id)))return;
   const L=L0.popOf?(byId(L0.popOf)||L0):L0,pop=!!L0.popOf;
   if(L.type==='text'){const lay=tlay(L0);L0.w=lay.W;L0.h=lay.H}
   const w=L.type==='text'?L0.w:L.w,h=L.type==='text'?L0.h:L.h;
@@ -374,6 +394,7 @@ function build(mode,tx){ // mode: edit | svg | raster
      defs+=`<clipPath id="c${i}">${cp}</clipPath>`;if(L.filter!=='none')used.add(L.filter);
      const outer=fr.under||L.style!=='plain'?'':'';
      inner=`${fr.under}<g clip-path="url(#c${i})"><image xlink:href="${href(src)}" x="${f2(p.x)}" y="${f2(p.y)}" width="${f2(p.w)}" height="${f2(p.h)}" preserveAspectRatio="none"${L.filter!=='none'?` filter="url(#f_${L.filter})"`:''}/></g>${fr.over}${outer}`;
+     if(E&&IMG[src].vid){const a=fr.area,r=clamp(Math.min(a.w,a.h)*.07,10,40),cx=a.x+r*1.5,cy=a.y+r*1.5;inner+=`<g pointer-events="none"><circle cx="${f2(cx)}" cy="${f2(cy)}" r="${f2(r)}" fill="rgba(0,0,0,.55)"/><path d="M${f2(cx-r*.3)} ${f2(cy-r*.42)}L${f2(cx+r*.48)} ${f2(cy)}L${f2(cx-r*.3)} ${f2(cy+r*.42)}Z" fill="#fff"/></g>`}
      if((L.style==='plain')&&L.radius>0&&!fr.under){defs+=`<clipPath id="o${i}"><rect width="${f2(w)}" height="${f2(h)}" rx="${f2(L.radius)}"/></clipPath>`;inner=`<g clip-path="url(#o${i})">${inner}</g>`}}}}
   else if(L.type==='sticker'){shadow=L.shadow;
    if(!L.baked){if(!E)return;inner=`<rect width="${f2(w)}" height="${f2(h)}" rx="${f2(Math.min(w,h)/2)}" fill="rgba(140,140,150,.28)" stroke="rgba(255,255,255,.75)" stroke-width="2" stroke-dasharray="8 6" vector-effect="non-scaling-stroke"/><text x="${f2(w/2)}" y="${f2(h/2)}" text-anchor="middle" dominant-baseline="middle" font-family="Geist,sans-serif" font-weight="600" font-size="${f2(clamp(Math.min(w,h)*.08,12,40))}" fill="#fff" stroke="rgba(0,0,0,.25)" stroke-width="1" paint-order="stroke">＋ Sticker</text>`}
@@ -500,8 +521,21 @@ window.addEventListener('drop',async e=>{e.preventDefault();dc=0;document.body.c
  if(target&&(target.type==='photo'||target.type==='sticker')){await fillLayer(target,ids[0]);ids=ids.slice(1)}
  ids.forEach((id,n)=>addPhotoLayer(id,p.x+n*30,p.y+n*30));commit();render()});
 
-async function importFiles(list){const fs=[...list].filter(x=>x.type&&x.type.startsWith('image/'));if(!fs.length){toast('Only images can be added');return[]}
- const out=[];for(const x of fs){const id=await addBlob(x,x.name);if(id)out.push(id)}dirty=true;render();toast(`Added ${out.length} photo${out.length>1?'s':''} to your library`);return out}
+const isVid=f=>f&&((f.type&&f.type.startsWith('video/'))||/\.(mp4|mov|webm|m4v)$/i.test(f.name||''));
+async function addVideo(file){if(file.size>300e6){toast('That video is too large (max 300 MB)');return null}
+ const url=URL.createObjectURL(file),v=document.createElement('video');v.muted=true;v.playsInline=true;v.preload='auto';v.src=url;
+ try{await new Promise((ok,no)=>{v.onloadeddata=ok;v.onerror=()=>no(new Error('decode'));setTimeout(()=>no(new Error('timeout')),20000)});
+  if(!v.videoWidth)throw new Error('novideo');v.currentTime=Math.min(.5,(v.duration||1)/3);await new Promise(ok=>{v.onseeked=ok;setTimeout(ok,3000)})}
+ catch(e){URL.revokeObjectURL(url);toast('Your browser can’t play this video format. Try an MP4 (H.264) clip.',5000);return null}
+ const k=Math.min(1,1600/Math.max(v.videoWidth,v.videoHeight)),c=document.createElement('canvas');c.width=Math.round(v.videoWidth*k);c.height=Math.round(v.videoHeight*k);c.getContext('2d').drawImage(v,0,0,c.width,c.height);
+ const vid='v'+Date.now().toString(36)+(++iid);VID[vid]={id:vid,url,blob:file,w:v.videoWidth,h:v.videoHeight,dur:isFinite(v.duration)?v.duration:0,name:file.name||'video'};
+ const pid=await regCanvas(c,{name:file.name||'video',user:true});IMG[pid].vid=vid;return pid}
+const fmtT=s=>{s=Math.round(s||0);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+async function importFiles(list){const all=[...list],fs=all.filter(f=>isImg(f)||isVid(f));if(!fs.length){toast('Only photos and videos can be added');return[]}
+ const out0=[];for(const x of fs){if(isVid(x)){toast('Loading video…',4000);const id=await addVideo(x);if(id)out0.push(id)}}
+ const imgs=fs.filter(f=>!isVid(f));if(!imgs.length){dirty=true;render();if(out0.length)toast(`Added ${out0.length} video${out0.length>1?'s':''}`);return out0}
+ list=imgs;
+ const out=[...out0];for(const x of imgs){const id=await addBlob(x,x.name);if(id)out.push(id)}dirty=true;render();toast(`Added ${out.length} item${out.length>1?'s':''} to your library`);return out}
 function addPhotoLayer(id,x,y){const I=IMG[id],m=Math.min(D.W,D.H)*.45,s=Math.min(m/I.w,m/I.h);const L=I.cut?ST({x,y,src:id,orig:id,w:I.w*s,h:I.h*s}):P({x,y,src:id,w:I.w*s,h:I.h*s,shadow:16});
  D.layers.push(L);sel=L.id;dirty=true;if(I.cut)bake(L);return L}
 async function fillLayer(L,id){
@@ -514,7 +548,7 @@ let pickTarget=null;
 function pickFor(id){pickTarget=id;$('#file').click()}
 $('#file').onchange=async e=>{const fs=[...e.target.files];e.target.value='';const ids=await importFiles(fs);if(!ids.length)return;
  if(pickTarget&&byId(pickTarget)){await fillLayer(byId(pickTarget),ids[0])}pickTarget=null;render()};
-document.addEventListener('paste',async e=>{const fs=[...(e.clipboardData?.items||[])].filter(i=>i.type.startsWith('image/')).map(i=>i.getAsFile());if(!fs.length)return;e.preventDefault();
+document.addEventListener('paste',async e=>{const fs=[...(e.clipboardData?.items||[])].filter(i=>i.kind==='file').map(i=>i.getAsFile()).filter(isImg);if(!fs.length)return;e.preventDefault();
  const ids=await importFiles(fs);const L=byId(sel);if(L&&(L.type==='photo'||L.type==='sticker')&&!L.src&&ids[0]){await fillLayer(L,ids.shift())}ids.forEach((id,n)=>addPhotoLayer(id,D.W/2+n*30,D.H/2+n*30));commit();render()});
 
 /* ================= sticker baking ================= */
@@ -666,7 +700,7 @@ function panel(){const p=$('#pane');
   <textarea id="aiVibe" placeholder="Optional: purpose or vibe, e.g. “Dribbble shot for my fitness app” or “warm Goa trip recap”">${esc(AIV)}</textarea>
   <div class="grid2"><button class="btn pri" id="aiGo"${aiReady()?'':' disabled'}>Generate with AI</button><button class="btn" id="smartGo" title="Works offline, nothing leaves your device">Smart layout</button></div><div id="aiOut">${AIMSG||aiHint()}</div></div>
   <h3>Templates</h3><p class="note" style="margin:-6px 0 12px">Editorial layouts from scrapbook to big-type pop-outs. Drop your photos onto any frame.</p><div class="grid2">${TPLS.map((t,i)=>`<button class="tpl${t.S>1?' wide':''}" data-tp="${i}"><div class="pv">${tplThumb(i)}</div><b>${t.n}</b></button>`).join('')}</div>`}
- else if(TAB==='photos'){const ids=Object.values(IMG).filter(I=>I.lib);p.innerHTML=`<h3>Photos</h3><div class="zone" id="zone" tabindex="0" role="button"><strong>Upload photos</strong>Drop, browse, or paste with Ctrl/⌘ + V</div><p class="note">🔒 Photos stay in your browser. Nothing is uploaded.</p><p class="note">Drag a photo onto a frame to fill it, or click to add it as a new layer. Use ✂ to remove the background or make a sticker.</p><div class="grid3" style="margin-top:12px">${ids.map(I=>`<div class="lib${I.cut?' cut':''}" draggable="true" data-img="${I.id}" title="${esc(I.name)}"><img src="${I.url}" alt="${esc(I.name)}"><button data-cut="${I.id}" title="Cutout studio">✂</button></div>`).join('')}</div>`;
+ else if(TAB==='photos'){const ids=Object.values(IMG).filter(I=>I.lib);p.innerHTML=`<h3>Photos</h3><div class="zone" id="zone" tabindex="0" role="button"><strong>Upload photos & videos</strong>Drop, browse, or paste with Ctrl/⌘ + V · iPhone HEIC supported</div><p class="note">🔒 Photos stay in your browser. Nothing is uploaded.</p><p class="note">Drag a photo onto a frame to fill it, or click to add it as a new layer. Use ✂ to remove the background or make a sticker.</p><div class="grid3" style="margin-top:12px">${ids.map(I=>`<div class="lib${I.cut?' cut':''}" draggable="true" data-img="${I.id}" title="${esc(I.name)}"><img src="${I.url}" alt="${esc(I.name)}">${I.vid&&VID[I.vid]?`<span class="vb">▶ ${fmtT(VID[I.vid].dur)}</span>`:''}<button data-cut="${I.id}" title="Cutout studio">✂</button></div>`).join('')}</div>`;
   $('#zone').onclick=()=>{pickTarget=null;$('#file').click()}}
  else if(TAB==='stickers'){const cuts=Object.values(IMG).filter(I=>I.cut&&I.lib);
   p.innerHTML=`<h3>Stickers</h3><div class="magic"><b>✦ Make a sticker from any photo</b><span class="note" style="margin:0">Removes the background and adds a die-cut outline.</span><button class="btn pri" id="mkst">Choose photo</button></div>
@@ -733,7 +767,7 @@ function inspector(){const el=$('#insp'),L=byId(sel);const A0=arrCfg();
   bindInsp();return}
  let h='';
  if(L.popOf){h=`<h3>Pop-out cutout</h3><p class="note">This cutout follows its photo. Move and crop the photo underneath and the subject stays aligned. Reorder it in Layers.</p><div class="grid2" style="margin:12px 0"><button class="btn" data-a="recut">Edit cutout</button><button class="btn" data-a="unlink">Unlink</button></div><button class="btn full" data-a="del">Delete</button>`}
- else if(L.type==='photo'){h=`<h3>Photo</h3>
+ else if(L.type==='photo'){const VV=L.src&&IMG[L.src]&&IMG[L.src].vid?VID[IMG[L.src].vid]:null;h=`<h3>${VV?'Video clip':'Photo'}</h3>${VV?`<div class="magic"><b>🎬 ${esc(VV.name)} · ${fmtT(VV.dur)}</b><span class="note" style="margin:0">Plays inside this frame in video exports and as its own MP4 slide in carousels. Images use the still frame. Exported videos are silent for now.</span>${sl('vstart','Start at (s)',0,Math.max(0,Math.floor(VV.dur)),L.vstart||0)}</div>`:''}
   <div class="magic"><b>✦ Background magic</b><div style="display:grid;gap:8px"><button class="btn pri" data-a="studio"${L.src?'':' disabled'}>Remove background</button><button class="btn" data-a="pop"${L.src?'':' disabled'}>Pop-out subject</button></div><button class="btn" data-a="tosticker"${L.src?'':' disabled'}>Make sticker from this photo</button></div>
   <div class="grid2" style="margin-bottom:12px"><button class="btn" data-a="replace">${L.src?'Replace':'Add photo'}</button><button class="btn" data-a="crop"${L.src?'':' disabled'}>${crop?'Done cropping':'Crop'}</button></div>
   <h4>Frame style</h4><div class="chips" data-chip="style">${[['plain','Plain'],['polaroid','Polaroid'],['torn','Torn paper'],['film','Film strip'],['browser','Browser'],['phone','Phone']].map(([v,n])=>`<button data-v="${v}" class="${L.style===v?'on':''}">${n}</button>`).join('')}</div>
@@ -862,10 +896,70 @@ $('#scaleSeg').onclick=e=>{const b=e.target.closest('button');if(!b)return;scale
 $('#exportPop').onclick=async e=>{const b=e.target.closest('[data-x]');if(!b)return;const x=b.dataset.x;$('#exportPop').classList.remove('on');
  if(x==='figma'){const s=build('svg');try{await navigator.clipboard.writeText(s);toast('Copied. In Figma, press Ctrl/⌘ + V to paste the design.',4000)}catch(err){saveFile(stamp()+'.svg',new Blob([s],{type:'image/svg+xml'}));toast('Clipboard blocked, so saving an SVG to drag into Figma instead')}}
  else if(x==='svg')saveFile(stamp()+'.svg',new Blob([build('svg')],{type:'image/svg+xml'}));
+ else if(x==='video'){exportVideo()}
  else if(x==='share'){toast('Rendering…');try{const bl=await raster('image/jpeg'),files=bl.map((b,i)=>new File([b],`snapotail-${i+1}.jpg`,{type:'image/jpeg'}));await navigator.share({files,title:'Snapotail'})}catch(err){if(err&&err.name==='AbortError')return;toast('Sharing isn’t available here. Use PNG or JPG instead.')}}
  else{toast('Rendering…');try{const ext=x==='png'?'.png':'.jpg',bl=await raster(x==='png'?'image/png':'image/jpeg'),nm=stamp();
-  for(let i=0;i<bl.length;i++){if(bl.length>1)toast(`Saving slide ${i+1} of ${bl.length}…`);const ok=await saveFile(bl.length>1?`${nm}-slide-${String(i+1).padStart(2,'0')}${ext}`:nm+ext,bl[i]);if(ok===false)break}}catch(err){toast('Export failed in this browser. Try SVG.')}}};
+  for(let i=0;i<bl.length;i++){const base=bl.length>1?`${nm}-slide-${String(i+1).padStart(2,'0')}`:nm;let ok;
+   if(bl.length>1&&slideHasVideo(i)&&vType()){toast(`Slide ${i+1} has a video, so it’s saved as a video`);ok=await exportVideo({slide:i,name:base})}
+   else{if(bl.length>1)toast(`Saving slide ${i+1} of ${bl.length}…`);ok=await saveFile(base+ext,bl[i])}if(ok===false)break}}catch(err){toast('Export failed in this browser. Try SVG.')}}};
 try{const tf=new File([new Blob(['x'])],'t.jpg',{type:'image/jpeg'});if(navigator.canShare&&navigator.canShare({files:[tf]}))$('#shareBtn').hidden=false}catch(e){}
+
+/* ================= video export ================= */
+let VANIM='pop',VDUR=8,vCancel=false;
+$('#vidAnim').onclick=e=>{const b=e.target.closest('button');if(!b)return;VANIM=b.dataset.v;$$('#vidAnim button').forEach(x=>x.classList.toggle('on',x===b))};
+$('#vidDur').onclick=e=>{const b=e.target.closest('button');if(!b)return;VDUR=+b.dataset.v;$$('#vidDur button').forEach(x=>x.classList.toggle('on',x===b))};
+$('#vidStop').onclick=()=>{vCancel=true};
+const VTYPES=['video/mp4;codecs=avc1.640028','video/mp4;codecs=avc1.4d002a','video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'];
+const vType=()=>{try{return window.MediaRecorder?VTYPES.find(t=>MediaRecorder.isTypeSupported(t))||null:null}catch(e){return null}};
+{const t=vType();$('#vidBtn').textContent=t?`🎬 Export video (${t.includes('mp4')?'MP4':'WebM'})`:'🎬 Video not supported in this browser';if(!t)$('#vidBtn').disabled=true}
+const easeOut=t=>1-Math.pow(1-t,3),easeBack=t=>{const c=1.5;return 1+(c+1)*Math.pow(t-1,3)+c*Math.pow(t-1,2)},easeIO=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+const vidOf=L=>L&&L.type==='photo'&&!L.popOf&&L.src&&IMG[L.src]&&IMG[L.src].vid&&VID[IMG[L.src].vid]?VID[IMG[L.src].vid]:null;
+const slideHasVideo=i=>{const n=D.slides||1,sw=D.W/n;return D.layers.some(L=>!L.hidden&&vidOf(L)&&L.x+L.w/2>i*sw&&L.x-L.w/2<(i+1)*sw)};
+async function exportVideo(opt={}){
+ const type=vType();if(!type){toast('Video recording isn’t supported in this browser. Try Chrome.');return false}
+ if(!D.layers.some(l=>!l.hidden)){toast('Add something to the canvas first');return false}
+ await document.fonts.ready;vCancel=false;const SL=opt.slide;
+ const n=D.slides||1,sw=D.W/n,H=D.H,ks=Math.min(1,1920/Math.max(sw,H)),ow=Math.round(sw*ks/2)*2,oh=Math.round(H*ks/2)*2,rs=ow/sw;
+ $('#vidOv').classList.add('on');$('#vidT').textContent='Preparing layers…';$('#vidBar i').style.width='0%';
+ const tx={};D.layers.forEach(L=>{if(L.type==='text'&&!L.hidden)tx[L.id]=textPNG(L,rs*1.4)});
+ const rast=async(opt,box)=>{const u=URL.createObjectURL(new Blob([build('raster',tx,opt)],{type:'image/svg+xml'}));try{const im=await loadImg(u);const c=document.createElement('canvas');
+   const b=box||{x:0,y:0,w:D.W,h:H};c.width=Math.max(1,Math.round(b.w*rs));c.height=Math.max(1,Math.round(b.h*rs));c.getContext('2d').drawImage(im,b.x*rs,b.y*rs,b.w*rs,b.h*rs,0,0,c.width,c.height);return c}finally{URL.revokeObjectURL(u)}};
+ let bg;try{bg=await rast({bgOnly:true})}catch(e){$('#vidOv').classList.remove('on');toast('Could not prepare the video');return}
+ const items=[],vis=D.layers.filter(l=>!l.hidden);
+ for(const L0 of vis){if(vCancel)break;const G=L0.popOf?(byId(L0.popOf)||L0):L0;const w=G.w,h=G.h,a=G.rot*Math.PI/180,cs=Math.abs(Math.cos(a)),sn=Math.abs(Math.sin(a));
+  const bw=w*cs+h*sn,bh=w*sn+h*cs,m=40+(L0.shadow||G.shadow||0)*1.6;const x0=Math.max(0,G.x-bw/2-m),y0=Math.max(0,G.y-bh/2-m),x1=Math.min(D.W,G.x+bw/2+m),y1=Math.min(H,G.y+bh/2+m);
+  if(x1<=x0||y1<=y0)continue;try{items.push({L:L0,G,cx:G.x,cy:G.y,x:x0,y:y0,c:await rast({only:L0.id},{x:x0,y:y0,w:x1-x0,h:y1-y0}),pop:!!L0.popOf,txt:L0.type==='text',V:vidOf(L0)})}catch(e){}}
+ if(vCancel){$('#vidOv').classList.remove('on');toast('Video cancelled');return false}
+ const vEls=[];for(const it of items){if(!it.V)continue;const ve=document.createElement('video');ve.muted=true;ve.loop=true;ve.playsInline=true;ve.src=it.V.url;ve.style.cssText='position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none';document.body.append(ve);
+  await new Promise(ok=>{ve.onloadeddata=ok;ve.onerror=ok;setTimeout(ok,8000)});try{ve.currentTime=Math.min(it.L.vstart||0,Math.max(0,(it.V.dur||1)-.1))}catch(e){}it.ve=ve;vEls.push(ve)}
+ const inSlide=it=>SL==null||(it.G.x+it.G.w/2>SL*sw&&it.G.x-it.G.w/2<(SL+1)*sw);
+ const cv=$('#vidC');cv.width=ow;cv.height=oh;const x=cv.getContext('2d');x.imageSmoothingQuality='high';
+ const slideVids=items.filter(it=>it.V&&inSlide(it));
+ const T=SL!=null?clamp(Math.max(3,...slideVids.map(it=>(it.V.dur||0)-(it.L.vstart||0))),3,60):VDUR,N=items.length,last=Math.min(T*.45,.4+N*.22),step=N>1?(last-.4)/(N-1):0;
+ const frame=t=>{x.setTransform(1,0,0,1,0,0);x.fillStyle='#000';x.fillRect(0,0,ow,oh);
+  let camX=0;if(SL!=null)camX=SL*sw;else if(n>1){const p=easeIO(clamp((t-T*.18)/(T*.74),0,1));camX=p*(n-1)*sw}
+  const z=SL!=null?1:VANIM==='kenburns'?1+.09*easeIO(t/T):1+.025*(t/T);
+  x.translate(ow/2,oh/2);x.scale(z,z);x.translate(-ow/2,-oh/2);x.translate(-camX*rs,0);
+  x.drawImage(bg,0,0,bg.width,bg.height);
+  items.forEach((it,i)=>{let p=1;const st=.4+i*step,du=it.txt?.7:.6;
+   if(SL==null){if(VANIM!=='kenburns'||it.txt)p=clamp((t-st)/du,0,1);if(it.pop&&VANIM!=='kenburns')p=clamp((t-st+.15)/du,0,1)}if(p<=0)return;
+   const sc=VANIM==='pop'?.86+.14*easeBack(p):1,rise=(VANIM==='fade'||it.txt?24:36)*(1-easeOut(p));
+   x.save();x.globalAlpha=Math.min(1,easeOut(p));x.translate(it.cx*rs,(it.cy+rise)*rs);x.scale(sc,sc);x.translate(-it.cx*rs,-it.cy*rs);x.drawImage(it.c,it.x*rs,it.y*rs);
+   if(it.ve&&it.ve.readyState>=2){const G=it.G,w=G.w,h=G.h,fr=photoFrame(G,w,h),a=fr.area,pl=place({w:it.V.w,h:it.V.h},a,G);
+    x.scale(rs,rs);x.translate(G.x-w/2,G.y-h/2);x.translate(w/2,h/2);x.rotate(G.rot*Math.PI/180);x.translate(-w/2,-h/2);
+    x.beginPath();const rr=Math.max(0,G.style==='plain'?(G.radius||0):(fr.arx??fr.rx??0));x.roundRect?x.roundRect(a.x,a.y,a.w,a.h,rr):x.rect(a.x,a.y,a.w,a.h);x.clip();
+    if('filter' in x&&G.filter&&G.filter!=='none')x.filter=CSSF[G.filter];x.drawImage(it.ve,pl.x,pl.y,pl.w,pl.h);x.filter='none'}
+   x.restore()})};
+ frame(0);
+ const stream=cv.captureStream(30),rec=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:10_000_000}),chunks=[];
+ rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+ const done=new Promise(r=>rec.onstop=r);for(const ve of vEls){try{await ve.play()}catch(e){}}rec.start(250);$('#vidT').textContent=SL!=null?`Recording slide ${SL+1}…`:'Recording video…';
+ const t0=performance.now(),total=T+.4;
+ await new Promise(res=>{const tick=()=>{if(vCancel)return res();const t=(performance.now()-t0)/1000;frame(Math.min(t,T));$('#vidBar i').style.width=Math.min(100,t/total*100)+'%';$('#vidT').textContent=`${SL!=null?'Recording slide '+(SL+1):'Recording video'}… ${Math.min(Math.ceil(t),Math.ceil(total))}s / ${Math.ceil(total)}s`;if(t>=total)return res();setTimeout(tick,1000/30)};tick()});
+ rec.stop();await done;stream.getTracks().forEach(tr=>tr.stop());vEls.forEach(v=>{v.pause();v.remove()});$('#vidOv').classList.remove('on');
+ if(vCancel){toast('Video cancelled');return false}
+ const blob=new Blob(chunks,{type:type.split(';')[0]});if(!blob.size){toast('Recording failed in this browser');return false}
+ return saveFile((opt.name||stamp())+(type.includes('mp4')?'.mp4':'.webm'),blob)}
 
 /* ================= sample photos (generated) ================= */
 function cv2(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;return[c,c.getContext('2d')]}
@@ -1128,15 +1222,16 @@ const IDB={db:null,async open(){if(this.db)return this.db;this.db=await new Prom
  async get(k){const db=await this.open();return new Promise((ok,no)=>{const r=db.transaction('kv').objectStore('kv').get(k);r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}};
 let saveT,BOOTED=false;
 function saveDraft(){if(!BOOTED)return;clearTimeout(saveT);saveT=setTimeout(async()=>{try{const used=new Set();D.layers.forEach(L=>['src','baked','orig'].forEach(kk=>L[kk]&&used.add(L[kk])));Object.values(IMG).forEach(I=>{if(I.user)used.add(I.id)});
- const imgs={};used.forEach(id=>{const I=IMG[id];if(I)imgs[id]={data:I.data,w:I.w,h:I.h,name:I.name,cut:I.cut,lib:I.lib,user:I.user}});
- await IDB.put('draft',{D,imgs,t:Date.now()});$('#saved').textContent='· Draft saved'}catch(e){$('#saved').textContent=''}},700)}
+ const imgs={},vids={};used.forEach(id=>{const I=IMG[id];if(I){imgs[id]={data:I.data,w:I.w,h:I.h,name:I.name,cut:I.cut,lib:I.lib,user:I.user,vid:I.vid};if(I.vid&&VID[I.vid]){const V=VID[I.vid];vids[V.id]={blob:V.blob,w:V.w,h:V.h,dur:V.dur,name:V.name}}}});
+ await IDB.put('draft',{D,imgs,vids,t:Date.now()});$('#saved').textContent='· Draft saved'}catch(e){$('#saved').textContent=''}},700)}
 function dataBlob(d){const[h,b]=d.split(','),mime=(h.match(/:(.*?);/)||[,'image/png'])[1],bin=atob(b),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new Blob([u],{type:mime})}
 async function loadDraft(){try{const d=await IDB.get('draft');if(!d||!d.D||!Array.isArray(d.D.layers))return false;
+ for(const[id,V]of Object.entries(d.vids||{}))if(!VID[id]&&V.blob)VID[id]={id,url:URL.createObjectURL(V.blob),...V};
  for(const[id,I]of Object.entries(d.imgs||{}))if(!IMG[id])IMG[id]={id,url:URL.createObjectURL(dataBlob(I.data)),...I};
  if(!d.D.layers.every(L=>['src','baked','orig'].every(kk=>!L[kk]||IMG[L[kk]])))return false;D=d.D;return true}catch(e){return false}}
 
 /* ================= boot ================= */
-try{Object.defineProperty(window,'__snap',{value:Object.freeze({get D(){return D},get sel(){return sel},get crop(){return crop},get Z(){return Z},get IMG(){return IMG}})})}catch(e){}
+try{Object.defineProperty(window,'__snap',{value:Object.freeze({get D(){return D},get sel(){return sel},get crop(){return crop},get Z(){return Z},get IMG(){return IMG},get VID(){return VID}})})}catch(e){}
 makeNoise();ub();
 (async()=>{
  $('#pane').innerHTML='<h3>Templates</h3><p class="note">Preparing sample photos…</p>';
