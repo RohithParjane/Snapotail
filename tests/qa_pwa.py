@@ -1,0 +1,53 @@
+import asyncio,os,json
+from playwright.async_api import async_playwright
+exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'qa_desktop.py')).read().split('R=[]')[0])
+RES=[]
+def r(n,c,i=''): RES.append(bool(c));print(('PASS ' if c else 'FAIL ')+n+(' — '+str(i) if i else ''),flush=True)
+async def main():
+  async with async_playwright() as p:
+    b=await p.chromium.launch(channel='chrome')
+    ctx=await b.new_context(viewport={'width':412,'height':915},is_mobile=True,has_touch=True,service_workers='block')
+    await ctx.grant_permissions(['clipboard-read','clipboard-write'],origin='https://app.test')
+    await ctx.route('https://app.test/**',serve);pg=await ctx.new_page();errs=[];pg.on('pageerror',lambda e:errs.append(str(e)))
+    ev=lambda js:pg.evaluate(js)
+    # 1. timing link
+    await pg.goto('https://app.test/index.html#t=3,2f,4x,2.5&n=Goa%20reel');await pg.wait_for_function('window.__snap&&__snap.RS&&__snap.RS.reel&&__snap.RS.reel.slots.length===4',timeout=20000)
+    S=await ev('__snap.RS.reel.slots.map(s=>[+(s.t1-s.t0).toFixed(2),s.trans])')
+    r('Timing link opens Reel studio with 4 clips',await pg.locator('#reelS.on').count()==1 and [x[0] for x in S]==[3,2,4,2.5],S)
+    r('Transitions carried in link (cut, fade, flash, cut)',[x[1] for x in S]==['cut','fade','flash','cut'])
+    r('Name carried and hash cleaned up',(await ev('__snap.RS.reel.name'))=='Goa reel' and '#t=' not in pg.url,pg.url)
+    # 2. share timing
+    await ev("navigator.share=undefined");await pg.locator('#rShareT').tap();await pg.wait_for_timeout(300)
+    clip=await ev('navigator.clipboard.readText()');r('Share timing copies a working link',clip.startswith('https://rohithparjane.github.io/Snapotail/#t=3,2f,4x,2.5&n='),clip)
+    # 3. starters
+    await pg.locator('#rNew').count()
+    await ev("document.querySelectorAll('#rSrc details').forEach(d=>d.open=true)");await pg.locator('[data-starter="0"]').tap();await pg.wait_for_timeout(300)
+    r('Starter timing: 16 × 0.5s',await ev('__snap.RS.reel.slots.length')==16 and abs(await ev('__snap.RS.reel.dur')-8)<.01)
+    # 4. best moment
+    await ev("document.querySelectorAll('#rSrc details').forEach(d=>d.open=true)");await pg.locator('#rDurs').fill('2, 2');await pg.locator('#rDurGo').tap();await pg.wait_for_timeout(300)
+    async with pg.expect_file_chooser() as fc: await pg.locator('#rAdd').tap()
+    await (await fc.value).set_files('/tmp/action_at_6s.mp4');await pg.wait_for_timeout(2500)
+    await pg.locator('#rTl .sl').nth(0).tap();await pg.locator('#rLib [data-m]').last.tap()
+    await pg.wait_for_function('__snap.RS.trim[0]>0',timeout=30000);tr=await ev('__snap.RS.trim[0]')
+    r('Best moment finds the action (starts ~6s)',5.4<=tr<=6.4,tr)
+    r('Trim slider shown for video clips',await pg.locator('#rTrim').count()==1)
+    await pg.locator('#rTrim').fill('1.5');await pg.locator('#rTrim').dispatch_event('input');r('Trim slider sets start',await ev('__snap.RS.trim[0]')==1.5)
+    await pg.locator('#rBest').tap();await pg.wait_for_timeout(800);r('“Best moment” button restores the action window',5.4<=await ev('__snap.RS.trim[0]')<=6.4)
+    # 5. PWA bits (page side)
+    r('Manifest + icon links injected on the public site',await ev("!!document.querySelector('link[rel=manifest]')&&!!document.querySelector('link[rel=apple-touch-icon]')"))
+    man=json.load(open(ROOT+'/manifest.webmanifest'));r('Manifest has share target for photos/videos/links',man['share_target']['params']['files'][0]['name']=='media' and man['display']=='standalone')
+    # 6. shared files intake (simulate what the service worker stores)
+    vid=open('/tmp/clip_portrait.mp4','rb').read()
+    await pg.goto('https://app.test/index.html');await pg.wait_for_function('window.__snap&&__snap.D.layers.length>0',timeout=20000)
+    await pg.evaluate("async b=>{const c=await caches.open('snapotail-share');const base=new URL('./',location.href).href;await c.put(base+'__share/0',new Response(new Blob([new Uint8Array(b)],{type:'video/mp4'}),{headers:{'content-type':'video/mp4','x-name':'my-reel.mp4'}}));await c.put(base+'__share/meta',new Response(JSON.stringify({n:1,text:''})))}",list(vid))
+    await pg.goto('https://app.test/index.html?shared=1');await pg.wait_for_selector('#shareAsk.on',timeout=20000)
+    r('Shared video asks: copy reel timing or add to media',await pg.locator('#shareReel').is_visible() and 'shared=1' not in pg.url)
+    await pg.locator('#shareReel').tap();await pg.wait_for_function('__snap.RS.reel&&/my-reel/.test(__snap.RS.reel.name)',timeout=60000)
+    r('“Copy this reel’s timing” builds a template from the shared video',True)
+    await ev("async()=>{const c=await caches.open('snapotail-share');const base=new URL('./',location.href).href;await c.put(base+'__share/meta',new Response(JSON.stringify({n:0,text:'Check this https://www.instagram.com/reel/XYZ789/?igsh=abc'})))}")
+    await pg.goto('https://app.test/index.html?shared=1');await pg.wait_for_function("document.querySelector('#rLink')",timeout=20000)
+    r('Shared Instagram link opens the link helper prefilled',(await pg.locator('#rLink').input_value()).startswith('https://www.instagram.com/reel/XYZ789'))
+    await pg.screenshot(path='/tmp/pwa_m.png')
+    r('No JS errors',not errs,errs[:3]);await b.close()
+asyncio.run(main())
+print('SUMMARY',sum(RES),'/',len(RES))

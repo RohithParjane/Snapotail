@@ -12,3 +12,5 @@ ffmpeg -v error -y \
  -f lavfi -i "aevalsrc='0.8*sin(2*PI*55*t)*exp(-14*mod(t\,0.5))+0.12*sin(2*PI*3200*t)*exp(-70*mod(t+0.25\,0.5))':s=44100:d=7.5" \
  -filter_complex "[1:v]trim=duration=1.7,setpts=PTS-STARTPTS[b];[b][2:v]xfade=transition=fade:duration=0.4:offset=1.3[bc];[4:v]trim=duration=1.4,setpts=PTS-STARTPTS[d];[0:v][bc][3:v][d][5:v]concat=n=5:v=1:a=0,format=yuv420p[v]" \
  -map "[v]" -map 6:a -c:v libx264 -c:a aac -shortest test_reel.mp4
+# 10 s clip that is still except for action between 6 s and 8 s (best-moment test)
+ffmpeg -v error -y -f lavfi -i "color=c=#334455:size=480x854:rate=30:duration=6" -f lavfi -i "testsrc2=size=480x854:rate=30:duration=2" -f lavfi -i "color=c=#334455:size=480x854:rate=30:duration=2" -filter_complex "[0:v][1:v][2:v]concat=n=3:v=1:a=0,format=yuv420p[v]" -map "[v]" -c:v libx264 action_at_6s.mp4

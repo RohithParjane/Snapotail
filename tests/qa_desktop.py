@@ -1,7 +1,7 @@
 import asyncio,os,json
 from playwright.async_api import async_playwright
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-T={'.html':'text/html','.jpg':'image/jpeg','.webp':'image/webp'}
+T={'.html':'text/html','.jpg':'image/jpeg','.webp':'image/webp','.js':'text/javascript','.webmanifest':'application/manifest+json','.png':'image/png'}
 async def serve(route):
     path=route.request.url.split('https://app.test/')[1].split('?')[0] or 'index.html'
     fp=os.path.join(ROOT,path)
@@ -13,7 +13,7 @@ def ok(name,cond,info=''):
 async def main():
   async with async_playwright() as p:
     b=await p.chromium.launch(channel='chrome')
-    ctx=await b.new_context(viewport={'width':1440,'height':900},accept_downloads=True)
+    ctx=await b.new_context(service_workers='block',viewport={'width':1440,'height':900},accept_downloads=True)
     await ctx.grant_permissions(['clipboard-read','clipboard-write'],origin='https://app.test')
     pg=await ctx.new_page();errs=[]
     pg.on('pageerror',lambda e:errs.append('PE '+str(e)));pg.on('console',lambda m:errs.append('CE '+m.text) if m.type=='error' and 'opencv' not in m.text and 'ERR_' not in m.text else None)

@@ -12,7 +12,7 @@ async def main():
   async with async_playwright() as p:
     b=await p.chromium.launch(channel='chrome')
     ua='Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36'
-    ctx=await b.new_context(viewport={'width':412,'height':915},is_mobile=True,has_touch=True,user_agent=ua)
+    ctx=await b.new_context(service_workers='block',viewport={'width':412,'height':915},is_mobile=True,has_touch=True,user_agent=ua)
     await ctx.grant_permissions(['clipboard-read','clipboard-write'],origin='https://app.test');await ctx.add_init_script(STUB)
     pg=await ctx.new_page();errs=[];pg.on('pageerror',lambda e:errs.append(str(e)));await pg.route('https://app.test/**',serve)
     ev=lambda js:pg.evaluate(js)
@@ -41,7 +41,7 @@ async def main():
     await pg.locator('#aiProv [data-v="app-gemini"]').tap();await pg.wait_for_timeout(200)
     r('Gemini tab says "Send photos to Gemini app"',await pg.locator('#appSend').inner_text()=='Send photos to Gemini app')
     # desktop fallback (no share sheet)
-    ctx2=await b.new_context(viewport={'width':1440,'height':900});await ctx2.add_init_script('navigator.canShare=()=>false');pg2=await ctx2.new_page();await pg2.route('https://app.test/**',serve)
+    ctx2=await b.new_context(service_workers='block',viewport={'width':1440,'height':900});await ctx2.add_init_script('navigator.canShare=()=>false');pg2=await ctx2.new_page();await pg2.route('https://app.test/**',serve)
     pg2.on('pageerror',lambda e:errs.append(str(e)))
     await pg2.goto('https://app.test/index.html');await pg2.wait_for_function('window.__snap&&__snap.D.layers.length>0',timeout=20000);await pg2.wait_for_timeout(500)
     await pg2.click('#appSend');await pg2.wait_for_timeout(1500)

@@ -14,7 +14,7 @@ async def main():
   async with async_playwright() as p:
     b=await p.chromium.launch(channel='chrome')
     ua='Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36'
-    ctx=await b.new_context(viewport={'width':412,'height':915},is_mobile=True,has_touch=True,device_scale_factor=2.6,user_agent=ua,accept_downloads=True)
+    ctx=await b.new_context(service_workers='block',viewport={'width':412,'height':915},is_mobile=True,has_touch=True,device_scale_factor=2.6,user_agent=ua,accept_downloads=True)
     pg=await ctx.new_page();errs=[];pg.on('pageerror',lambda e:errs.append(str(e)))
     await pg.route('https://app.test/**',serve);dls=[];pg.on('download',lambda d:dls.append(d.suggested_filename))
     cdp=await ctx.new_cdp_session(pg);ev=lambda js:pg.evaluate(js)

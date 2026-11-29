@@ -25,6 +25,9 @@ Designed by [Rohit Parjane](https://www.linkedin.com/in/rohit-parjane/).
   - **Only have the link?** Tap-along mode plays the reel via Instagram's official embed while you tap at each cut. Snapotail works out the tempo from your taps.
   - **Know the lengths?** Type them, e.g. `3, 2, 4, 2.5`.
   - Fill the clips with your photos and videos (Auto-fill, or tap to place each one), adjust each clip's transition and motion, and export a silent 1080×1920 MP4. When you post it, add the original reel's sound in Instagram, and the clips will change on its beats.
+- **Install it like an app (Android):** open the live site in Chrome and tap **⬇ Install app**. It works offline and appears in the share sheet. Share a screen recording to Snapotail to copy its reel timing, share photos to add them, or share a reel link from Instagram to open the link helper.
+- **Shareable timing links:** "Share timing ↗" creates a link like `…/Snapotail/#t=3,2f,4x,2.5` that opens the same clip timing for anyone (f = fade, x = flash, z = zoom, s = slide). It contains only numbers, so nobody's video or music is shared. There are also basic starter timings.
+- **Best moment:** for every video clip, Snapotail picks its most active seconds to fit the slot. Different slots from the same video get different moments, and a trim slider lets you choose by hand.
 - **Video clips:** drop MP4/WebM/MOV clips into any frame. They show a ▶ badge in the editor, play inside their frame in video exports, and a carousel slide holding a clip exports as its own MP4. Clips are silent for now.
 - **Video export:** animated MP4 (WebM where MP4 isn't supported) with Pop in, Fade or Ken Burns motion. Carousels pan across their slides like a Reel.
 - **iPhone photos:** HEIC/HEIF files open in every browser, with in-browser conversion via `heic2any` where needed.
@@ -58,7 +61,7 @@ python3 tests/qa_mobile.py
 python3 tests/qa_ai.py      # Gemini / OpenAI API-key flow with mocked APIs
 python3 tests/qa_app.py     # ChatGPT / Gemini app hand-off (share sheet + paste)
 python3 tests/qa_video.py   # MP4 export (needs ffprobe)
-sh tests/make_fixtures.sh && python3 tests/qa_reel.py   # reel analysis on a synthetic reel with known cuts/beats
+sh tests/make_fixtures.sh && python3 tests/qa_reel.py && python3 tests/qa_pwa.py   # reel analysis on a synthetic reel with known cuts/beats
 python3 tests/qa_vclip.py   # video clips in frames and carousels (needs /tmp/clip_*.mp4 test clips)
 ```
 

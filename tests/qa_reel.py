@@ -7,7 +7,7 @@ EXPECT=[(1.5,'cut'),(3.0,'fade'),(4.5,'flash'),(6.0,'cut')]
 async def main():
   async with async_playwright() as p:
     b=await p.chromium.launch(channel='chrome',args=['--autoplay-policy=no-user-gesture-required'])
-    ctx=await b.new_context(viewport={'width':1440,'height':900},accept_downloads=True);pg=await ctx.new_page()
+    ctx=await b.new_context(service_workers='block',viewport={'width':1440,'height':900},accept_downloads=True);pg=await ctx.new_page()
     errs=[];pg.on('pageerror',lambda e:errs.append(str(e)));await pg.route('https://app.test/**',serve)
     ev=lambda js:pg.evaluate(js)
     await pg.goto('https://app.test/index.html');await pg.wait_for_function('window.__snap&&__snap.D.layers.length>0',timeout=20000);await pg.wait_for_timeout(600)
@@ -73,7 +73,7 @@ print('SUMMARY',sum(RES),'/',len(RES))
 async def extra():
   RES2=[]
   async with async_playwright() as p:
-    b=await p.chromium.launch(channel='chrome');ctx=await b.new_context(viewport={'width':412,'height':915},is_mobile=True,has_touch=True);pg=await ctx.new_page()
+    b=await p.chromium.launch(channel='chrome');ctx=await b.new_context(service_workers='block',viewport={'width':412,'height':915},is_mobile=True,has_touch=True);pg=await ctx.new_page()
     errs=[];pg.on('pageerror',lambda e:errs.append(str(e)));await pg.route('https://app.test/**',serve)
     async def ig(route): await route.fulfill(status=200,content_type='text/html',body='<html><body style="background:#fafafa;font:16px sans-serif;display:grid;place-items:center;height:100vh">Instagram embed (test stub)</body></html>')
     await pg.route('https://www.instagram.com/**',ig)
