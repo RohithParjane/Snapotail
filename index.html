@@ -116,6 +116,9 @@ input[type=color]{width:36px;height:36px;border:1px solid var(--line);border-rad
 .magic b{font-size:13px}
 .pop{position:absolute;right:12px;top:52px;width:250px;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 20px 50px rgba(0,0,0,.35);padding:12px;display:none;z-index:20}
 .pop.on{display:grid;gap:8px}
+#lockS{position:fixed;inset:0;z-index:90;background:var(--bg);display:none;place-items:center;padding:20px}#lockS.on{display:grid}
+.lockbox{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:28px 24px;display:grid;gap:12px;justify-items:center;text-align:center;width:min(380px,100%)}
+.lockbox>b{font-size:18px}#gBtn{min-height:44px}
 #shareAsk{position:fixed;inset:0;background:rgba(5,6,8,.72);display:none;place-items:center;z-index:70;padding:20px}#shareAsk.on{display:grid}
 #shareAsk>div{background:var(--panel);border-radius:16px;padding:20px;display:grid;gap:10px;width:min(380px,100%)}
 #reelS{position:fixed;inset:0;background:rgba(5,6,8,.78);display:none;z-index:45;padding:16px;backdrop-filter:blur(6px)}
@@ -255,6 +258,7 @@ input[type=color]{width:36px;height:36px;border:1px solid var(--line);border-rad
   </div>
 </div>
 
+<div id="lockS" role="dialog" aria-label="Sign in"><div class="lockbox"><div class="logo" style="justify-content:center;font-size:22px"><i><svg viewBox="0 0 24 24" fill="#fff"><rect x="5" y="5" width="7.4" height="14" rx="1.4"/><rect x="13.4" y="5" width="5.6" height="6.4" rx="1.4" opacity=".92"/><rect x="13.4" y="12.6" width="5.6" height="6.4" rx="1.4" opacity=".92"/><path d="M15.4 14.4l2.2 1.4-2.2 1.4z" fill="#ff4f00"/></svg></i>Snapotail</div><b>Private app</b><p class="note" id="lockMsg" style="margin:0">Sign in with your Google account to continue.</p><div id="gBtn"></div></div></div>
 <div id="shareAsk" role="dialog" aria-label="Shared video"><div><b>You shared a video</b><p class="note" id="shareAskT">What would you like to do with it?</p><button class="btn pri full" id="shareReel">🎬 Copy this reel's timing</button><button class="btn full" id="shareLib">Add to my photos &amp; videos</button></div></div>
 <div id="reelS" role="dialog" aria-label="Reel studio">
   <div class="rbox">
@@ -833,6 +837,7 @@ function inspector(){const el=$('#insp'),L=byId(sel);const A0=arrCfg();
   <div class="f"><label>Size</label><select id="psize">${SIZES.map(([v,n])=>`<option value="${v}"${v===(D.W/(D.slides||1))+'x'+D.H?' selected':''}>${n} · ${v.replace('x',' × ')}</option>`).join('')}<option value="c"${SIZES.some(s=>s[0]===(D.W/(D.slides||1))+'x'+D.H)?'':' selected'}>Custom</option></select></div>
   <div class="chips" style="margin-bottom:10px">${RATIOS.map(([v,n])=>`<button data-ratio="${v}" class="${v===(D.W/(D.slides||1))+'x'+D.H?'on':''}">${n}</button>`).join('')}</div>
   <div class="row" style="margin-bottom:12px"><input type="number" id="pw" value="${D.W}" min="100" max="8000" aria-label="Width" style="flex:1"><span class="lbl">×</span><input type="number" id="ph" value="${D.H}" min="100" max="8000" aria-label="Height" style="flex:1"></div>
+  ${lockOn()&&lockSession()?`<div class="row" style="margin-bottom:10px"><span class="note" style="flex:1;margin:0">🔒 Signed in as ${esc(lockSession().email)}</span><button class="btn" id="lockOut">Sign out</button></div>`:''}
   <h4>Instagram carousel</h4><div class="row" style="margin-bottom:6px"><button class="btn ic" data-sl="-1" aria-label="Fewer slides">−</button><b style="flex:1;text-align:center">${D.slides||1} slide${(D.slides||1)>1?'s':''}</b><button class="btn ic" data-sl="1" aria-label="More slides">+</button></div>
   <p class="note" style="margin-bottom:12px">Add slides to make one long canvas. Place photos across the dashed seams; export saves each slide separately so the post flows when swiped.</p>
   <h4>Background</h4>${seg('bg.type',[['paper','Paper'],['solid','Solid'],['gradient','Gradient'],['none','None']],D.bg.type)}
@@ -885,7 +890,7 @@ function bindInsp(){const el=$('#insp'),L=byId(sel);
  const ps=$('#psize');if(ps)ps.onchange=()=>{if(ps.value==='c')return;const[w,h]=ps.value.split('x').map(Number);resizeDoc(w*(D.slides||1),h)};
  el.querySelectorAll('[data-sl]').forEach(b=>b.onclick=()=>{const n=D.slides||1,n2=clamp(n+(+b.dataset.sl),1,10);if(n2===n)return;D.W=Math.round(D.W/n*n2);D.slides=n2;commit();dirty=true;render();if(n2>n)toast(`Slide ${n2} added on the right`)});
  ['pw','ph'].forEach(i=>{const n=$('#'+i);if(n)n.onchange=()=>resizeDoc(clamp(+$('#pw').value||D.W,100,8000),clamp(+$('#ph').value||D.H,100,8000))});
- el.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>act(b.dataset.a))}
+ el.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>act(b.dataset.a));const lo=$('#lockOut');if(lo)lo.onclick=lockSignOut}
 let pT;const panelSoon=()=>{clearTimeout(pT);pT=setTimeout(()=>{if(TAB==='layers')panel()},400)};
 function resizeDoc(w,h){const sx=w/D.W,sy=h/D.H,m=Math.min(sx,sy);D.layers.forEach(L=>{L.x*=sx;L.y*=sy;if(L.type==='photo'){L.w*=sx;L.h*=sy}else if(L.type==='text')L.size=f2(L.size*m);else{L.w*=m;L.h*=m}});D.W=w;D.H=h;if(D.arr&&D.arr.mode)arrange(D.arr.mode,true);commit();dirty=true;render()}
 async function act(a){const L=byId(sel);if(!L)return;const i=D.layers.indexOf(L);
@@ -1558,13 +1563,29 @@ async function receiveShared(){if(!HOSTED||!/[?&]shared=1/.test(location.search)
 $('#shareReel').onclick=()=>{$('#shareAsk').classList.remove('on');openReel();reelFromFile(SHARED_VID)};
 $('#shareLib').onclick=async()=>{$('#shareAsk').classList.remove('on');await importFiles([SHARED_VID]);goTab('photos')};
 
+/* ================= private lock: Sign in with Google (public site only) ================= */
+const LOCK={clientId:'',allow:['rparjane@gmail.com'],days:30};
+const lockOn=()=>HOSTED&&!!LOCK.clientId;
+const jwtBody=t=>{try{return JSON.parse(decodeURIComponent(escape(atob(t.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')))))}catch(e){return null}};
+function lockSession(){try{const s=JSON.parse(localStorage.getItem('snapotail-auth')||'null');return s&&s.exp>Date.now()&&LOCK.allow.includes(s.email)?s:null}catch(e){return null}}
+function lockCheck(cred){const p=jwtBody(cred||'');const iss=p&&(p.iss==='accounts.google.com'||p.iss==='https://accounts.google.com');
+ if(!p||!iss||p.aud!==LOCK.clientId||p.exp*1000<Date.now()-6e5){$('#lockMsg').textContent='Sign-in failed. Please try again.';return}
+ const email=String(p.email||'').toLowerCase();if(!p.email_verified||!LOCK.allow.includes(email)){$('#lockMsg').textContent=`${email||'That account'} isn’t allowed to use this app.`;return}
+ try{localStorage.setItem('snapotail-auth',JSON.stringify({email,name:p.name||'',exp:Date.now()+LOCK.days*864e5}))}catch(e){}$('#lockS').classList.remove('on');toast('Signed in as '+email);dirty=true;render()}
+function lockSignOut(){try{localStorage.removeItem('snapotail-auth')}catch(e){}try{google.accounts.id.disableAutoSelect()}catch(e){}location.reload()}
+function lockGate(){return new Promise(ok=>{if(!lockOn()||lockSession())return ok();$('#lockS').classList.add('on');
+ const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.async=true;
+ s.onload=()=>{try{google.accounts.id.initialize({client_id:LOCK.clientId,callback:r=>{lockCheck(r.credential);if(lockSession())ok()},auto_select:true,ux_mode:'popup'});
+  google.accounts.id.renderButton($('#gBtn'),{theme:'filled_black',size:'large',shape:'pill',text:'signin_with'});google.accounts.id.prompt()}catch(e){$('#lockMsg').textContent='Google sign-in couldn’t start. Check your connection.'}};
+ s.onerror=()=>{$('#lockMsg').textContent='You’re offline. Connect once to sign in.'};document.head.append(s)})}
+
 /* ================= boot ================= */
-try{Object.defineProperty(window,'__snap',{value:Object.freeze({get D(){return D},get sel(){return sel},get crop(){return crop},get Z(){return Z},get IMG(){return IMG},get VID(){return VID},get RS(){return RS}})})}catch(e){}
+try{Object.defineProperty(window,'__snap',{value:Object.freeze({get D(){return D},get sel(){return sel},get crop(){return crop},get Z(){return Z},get IMG(){return IMG},get VID(){return VID},get RS(){return RS},LOCK})})}catch(e){}
 makeNoise();ub();
 (async()=>{
  $('#pane').innerHTML='<h3>Templates</h3><p class="note">Preparing sample photos…</p>';
  await samples();READY=true;await document.fonts.ready;
- const restored=await loadDraft();if(!restored)D=tplDoc(1);sel=null;last=snap();BOOTED=true;dirty=true;render();
+ await lockGate();const restored=await loadDraft();if(!restored)D=tplDoc(1);sel=null;last=snap();BOOTED=true;dirty=true;render();
  if(restored)toast('Welcome back. Your draft was restored from this device.',3500);
  loadTimingFromHash();receiveShared();
  document.fonts.ready.then(()=>{dirty=true;render()});
